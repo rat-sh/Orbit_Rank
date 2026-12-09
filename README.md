@@ -1,4 +1,4 @@
-# X-Pert — Online Examination Platform for Independent Teachers
+# Orbit_rank — Online Examination Platform for Independent Teachers
 
 > **A production-ready Next.js + Supabase examination platform built for independent teachers and tutors** who are still managing exams through WhatsApp groups, paper sheets, and manual grading.
 

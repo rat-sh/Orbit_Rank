@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation';
-export default function StudentMaterialsSlug() {
+import { auth } from '@clerk/nextjs/server';
+export default async function StudentMaterialsSlug() {
+  await auth.protect();
   redirect('/student/materials');
 }

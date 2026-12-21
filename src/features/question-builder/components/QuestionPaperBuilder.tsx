@@ -35,17 +35,18 @@ function TypeDropdown({ value, onChange }: { value: QuestionType; onChange: (t: 
   return (
     <div className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 bg-white hover:border-indigo-400 hover:bg-indigo-50 transition-colors min-w-[170px] justify-between">
-        <span className="flex items-center gap-2"><Icon className="w-4 h-4 text-gray-500" />{Meta.label}</span>
-        <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        aria-expanded={open}
+        className="ui-btn ui-btn--secondary min-w-[170px] justify-between">
+        <span className="flex items-center gap-2"><Icon className="h-4 w-4 text-orbit-muted" />{Meta.label}</span>
+        <ChevronDown className={`h-4 w-4 text-orbit-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-50 min-w-[190px] py-1">
+        <div className="absolute right-0 top-full z-50 mt-1 min-w-[190px] rounded-lg border border-orbit-line bg-orbit-surface py-1 shadow-[var(--orbit-shadow-menu)]">
           {ALL_TYPES.map((t) => {
             const M = TYPE_META[t]; const Ic = M.icon;
             return (
               <button key={t} type="button" onClick={() => { onChange(t); setOpen(false); }}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left transition-colors ${t === value ? 'bg-indigo-50 text-indigo-700' : 'text-gray-700 hover:bg-gray-50'}`}>
+                className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors ${t === value ? 'bg-orbit-pine-bg font-medium text-orbit-pine' : 'text-orbit-ink hover:bg-orbit-bg'}`}>
                 <Ic className="w-4 h-4 shrink-0" />{M.label}
                 {t === value && <Check className="w-3.5 h-3.5 ml-auto" />}
               </button>
@@ -65,26 +66,28 @@ function OptionRow({ index, opt, isCorrect, onTextChange, onToggleCorrect, onDel
   return (
     <div className="flex items-center gap-2 group">
       <button type="button" onClick={onToggleCorrect}
-        className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isCorrect ? 'border-indigo-600 bg-indigo-600' : 'border-gray-300 hover:border-indigo-400'}`}>
+        aria-label={`Mark option ${String.fromCharCode(65 + index)} as correct answer`}
+        aria-pressed={isCorrect}
+        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${isCorrect ? 'border-orbit-pine bg-orbit-pine' : 'border-orbit-line hover:border-orbit-pine'}`}>
         {isCorrect && <Check className="w-3 h-3 text-white" />}
       </button>
       {opt.imageUrl ? (
         <div className="flex-1 flex items-center gap-2">
-          <img src={opt.imageUrl} alt={`option ${index + 1}`} className="h-14 rounded object-contain border border-gray-200 bg-gray-50" />
-          <button type="button" onClick={onRemoveImage} className="text-xs text-red-500 hover:text-red-700">Remove</button>
+          <img src={opt.imageUrl} alt={`option ${index + 1}`} className="h-14 rounded object-contain" />
+          <button type="button" onClick={onRemoveImage} className="ui-link text-xs">Remove</button>
         </div>
       ) : (
         <input type="text" value={opt.text} onChange={(e) => onTextChange(e.target.value)}
           placeholder={`Option ${String.fromCharCode(65 + index)}`}
-          className="flex-1 px-0 py-1 text-sm text-gray-800 border-b border-transparent focus:border-indigo-400 focus:outline-none bg-transparent placeholder:text-gray-300" />
+          className="min-w-0 flex-1 border-b border-orbit-line bg-transparent px-0 py-1 text-sm text-orbit-ink placeholder:text-orbit-muted/70 focus:border-orbit-pine focus-visible:outline focus-visible:outline-2 focus-visible:outline-orbit-pine" />
       )}
-      <label className="shrink-0 cursor-pointer text-gray-400 hover:text-indigo-600 p-1 rounded hover:bg-indigo-50">
+      <label aria-label="Upload option image" className="ui-icon-button shrink-0 cursor-pointer">
         <ImageIcon className="w-4 h-4" />
         <input type="file" accept="image/*" className="hidden" disabled={uploading}
           onChange={(e) => { const f = e.target.files?.[0]; if (f) onImageUpload(f); e.target.value = ''; }} />
       </label>
       {canDelete && (
-        <button type="button" onClick={onDelete} className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 transition-all">
+        <button type="button" onClick={onDelete} aria-label={`Remove option ${String.fromCharCode(65 + index)}`} className="ui-icon-button opacity-100 transition-[color,background-color,border-color,box-shadow,transform] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       )}
@@ -94,32 +97,33 @@ function OptionRow({ index, opt, isCorrect, onTextChange, onToggleCorrect, onDel
 
 function SectionCard({ s, onUpdate, onDelete }: { s: SectionItem; onUpdate: (p: Partial<SectionItem>) => void; onDelete: () => void }) {
   return (
-    <div className="bg-indigo-50 border-2 border-indigo-200 rounded-xl p-5 space-y-3 relative group">
+    <section className="space-y-3 border-y border-orbit-line py-4 group">
       <div className="flex items-center gap-3">
-        <Heading2 className="w-5 h-5 text-indigo-500 shrink-0" />
+        <Heading2 className="h-4 w-4 shrink-0 text-orbit-pine" />
         <input type="text" value={s.title} onChange={(e) => onUpdate({ title: e.target.value })}
-          className="flex-1 bg-transparent text-base font-semibold text-indigo-900 focus:outline-none border-b border-indigo-200 focus:border-indigo-500 py-0.5"
+          aria-label="Section title"
+          className="min-w-0 flex-1 border-b border-orbit-line bg-transparent py-1 text-base font-semibold text-orbit-ink focus:border-orbit-pine focus-visible:outline focus-visible:outline-2 focus-visible:outline-orbit-pine"
           placeholder="Section Title (e.g. Part A)" />
-        <button type="button" onClick={onDelete} className="opacity-0 group-hover:opacity-100 p-1.5 text-indigo-300 hover:text-red-500 rounded-lg transition-all">
+        <button type="button" onClick={onDelete} aria-label="Remove section" className="ui-icon-button opacity-100 transition-[color,background-color,border-color,box-shadow,transform] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
           <Trash2 className="w-4 h-4" />
         </button>
       </div>
-      <div className="flex items-center gap-4 ml-8">
+      <div className="ml-7 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
-          <label className="text-xs font-medium text-indigo-600">Pos (+)</label>
+          <label className="text-xs font-medium text-orbit-muted">Pos (+)</label>
           <input type="number" min={0} step={0.5} value={s.positive_marks}
             onChange={(e) => onUpdate({ positive_marks: parseFloat(e.target.value) || 1 })}
-            className="w-16 px-2 py-1 border border-indigo-200 rounded-lg text-sm text-center bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+            className="ui-input w-16 px-2 py-1 text-center text-sm" />
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs font-medium text-indigo-600">Neg (−)</label>
+          <label className="text-xs font-medium text-orbit-muted">Neg (−)</label>
           <input type="number" min={0} step={0.25} value={s.negative_marks}
             onChange={(e) => onUpdate({ negative_marks: parseFloat(e.target.value) || 0 })}
-            className="w-16 px-2 py-1 border border-indigo-200 rounded-lg text-sm text-center bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+            className="ui-input w-16 px-2 py-1 text-center text-sm" />
         </div>
-        <span className="text-xs text-indigo-500">Default marks for questions in this section</span>
+        <span className="text-xs text-orbit-muted">Default marks for questions in this section</span>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -143,28 +147,28 @@ function QuestionCard({ q, index, total, onUpdate, onDelete, onDuplicate, onUplo
   };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow group relative">
-      <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-indigo-500 opacity-0 group-focus-within:opacity-100 transition-opacity" />
-      <div className="p-5">
-        <div className="flex gap-4">
+    <article className="group border-b border-orbit-line py-5 last:border-b-0">
+      <div className="px-1">
+        <div className="flex flex-col gap-4 lg:flex-row">
           <div className="flex-1 min-w-0 space-y-4">
             <div className="flex items-start gap-2">
-              <span className="text-xs font-semibold text-gray-400 mt-2.5 w-6 shrink-0 text-right">{index + 1}.</span>
+              <span className="mt-2.5 w-6 shrink-0 text-right font-mono text-xs font-semibold text-orbit-pine">{String(index + 1).padStart(2, '0')}</span>
               <div className="flex-1 space-y-2">
                 {q.question_image && (
                   <div className="relative inline-block">
-                    <img src={q.question_image} alt="question" className="h-24 rounded-lg border border-gray-200 object-contain bg-gray-50" />
+                    <img src={q.question_image} alt="Question attachment" className="h-24 rounded-md object-contain" />
                     <button type="button" onClick={() => onUpdate({ question_image: null })}
-                      className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center text-white hover:bg-red-600">
+                      aria-label="Remove question image"
+                      className="ui-icon-button absolute -right-2 -top-2 h-7 w-7 bg-orbit-surface text-orbit-clay-ink shadow-sm">
                       <X className="w-3 h-3" />
                     </button>
                   </div>
                 )}
                 <textarea value={q.question_text} onChange={(e) => onUpdate({ question_text: e.target.value })}
                   placeholder="Question" rows={2}
-                  className="w-full text-sm text-gray-900 placeholder:text-gray-300 border-b border-gray-200 focus:border-indigo-400 focus:outline-none resize-none bg-transparent py-1 leading-relaxed" />
+                  className="w-full resize-none border-b border-orbit-line bg-transparent py-1 text-sm leading-relaxed text-orbit-ink placeholder:text-orbit-muted/70 focus:border-orbit-pine focus-visible:outline focus-visible:outline-2 focus-visible:outline-orbit-pine" />
                 <button type="button" onClick={() => qImageRef.current?.click()} disabled={uploading}
-                  className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 disabled:opacity-50">
+                  className="ui-link inline-flex items-center gap-1 text-xs disabled:opacity-50">
                   <ImageIcon className="w-3.5 h-3.5" /> {q.question_image ? 'Change image' : 'Add image'}
                 </button>
                 <input ref={qImageRef} type="file" accept="image/*" className="hidden"
@@ -188,7 +192,7 @@ function QuestionCard({ q, index, total, onUpdate, onDelete, onDuplicate, onUplo
                     canDelete={q.options.length > 2} uploading={uploading} />
                 ))}
                 <button type="button" onClick={() => onUpdate({ options: [...q.options, { text: '', imageUrl: null }] })}
-                  className="ml-7 text-xs text-indigo-500 hover:text-indigo-700 flex items-center gap-1 mt-1">
+                  className="ui-link ml-7 mt-1 inline-flex items-center gap-1 text-xs">
                   <Plus className="w-3.5 h-3.5" /> Add option
                 </button>
               </div>
@@ -198,7 +202,7 @@ function QuestionCard({ q, index, total, onUpdate, onDelete, onDuplicate, onUplo
                 {['True', 'False'].map((opt) => (
                   <label key={opt} className="flex items-center gap-2 cursor-pointer text-sm">
                     <input type="radio" name={`tf-${q.id}`} checked={q.correct_answer === opt}
-                      onChange={() => onUpdate({ correct_answer: opt })} className="w-4 h-4 text-indigo-600" />
+                      onChange={() => onUpdate({ correct_answer: opt })} className="h-4 w-4 accent-[var(--orbit-primary)]" />
                     {opt}
                   </label>
                 ))}
@@ -208,70 +212,68 @@ function QuestionCard({ q, index, total, onUpdate, onDelete, onDuplicate, onUplo
               <div className="ml-8">
                 <input type="text" placeholder="Correct numerical answer" value={q.correct_answer}
                   onChange={(e) => onUpdate({ correct_answer: e.target.value })}
-                  className="w-full text-sm border-b border-dashed border-gray-300 focus:border-indigo-400 focus:outline-none bg-transparent py-1" />
+                  className="w-full border-b border-dashed border-orbit-line bg-transparent py-1 text-sm text-orbit-ink focus:border-orbit-pine focus-visible:outline focus-visible:outline-2 focus-visible:outline-orbit-pine" />
               </div>
             )}
             {q.question_type === 'theoretical' && (
-              <div className="ml-8 border border-dashed border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-400 italic">
+              <div className="ml-8 border-l-2 border-orbit-sage pl-3 py-2 text-xs italic text-orbit-muted">
                 Long answer · manually graded
               </div>
             )}
           </div>
-          <div className="shrink-0 w-[190px] flex flex-col gap-3 pt-0.5">
+          <div className="flex w-full shrink-0 flex-col gap-3 pt-0.5 lg:w-[190px]">
             <TypeDropdown value={q.question_type} onChange={handleTypeChange} />
             <div className="flex items-center gap-2">
-              <label className="text-xs text-gray-500 shrink-0">Pos (+)</label>
+              <label className="shrink-0 text-xs text-orbit-muted">Pos (+)</label>
               <input type="number" min={0} step={0.5} value={q.positive_marks}
                 onChange={(e) => onUpdate({ positive_marks: parseFloat(e.target.value) || 1 })}
-                className="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                className="ui-input w-full px-2 py-1.5 text-center text-sm" />
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-xs text-gray-500 shrink-0">Neg (−)</label>
+              <label className="shrink-0 text-xs text-orbit-muted">Neg (−)</label>
               <input type="number" min={0} step={0.25} value={q.negative_marks}
                 onChange={(e) => onUpdate({ negative_marks: parseFloat(e.target.value) || 0 })}
-                className="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                className="ui-input w-full px-2 py-1.5 text-center text-sm" />
             </div>
             <select value={q.difficulty} onChange={(e) => onUpdate({ difficulty: e.target.value as QuestionItem['difficulty'] })}
-              className="px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+              className="ui-input text-xs">
               <option value="easy">Easy</option>
               <option value="medium">Medium</option>
               <option value="hard">Hard</option>
             </select>
-            <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-orbit-muted">
               <input type="checkbox" checked={q.is_pyq} onChange={(e) => onUpdate({ is_pyq: e.target.checked })}
-                className="w-3.5 h-3.5 text-indigo-600 rounded" />
+                className="h-3.5 w-3.5 accent-[var(--orbit-primary)]" />
               PYQ
             </label>
-            <div className="flex items-center gap-1 pt-1 border-t border-gray-100">
+            <div className="flex items-center gap-1 border-t border-orbit-line pt-1">
               <button type="button" onClick={onDuplicate} title="Duplicate"
-                className="flex-1 flex items-center justify-center py-1.5 text-xs text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg">
+                className="ui-icon-button flex-1" aria-label="Duplicate question">
                 <Copy className="w-3.5 h-3.5" />
               </button>
               <button type="button" onClick={onDelete} title="Delete" disabled={total <= 1}
-                className="flex-1 flex items-center justify-center py-1.5 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg disabled:opacity-30">
+                className="ui-icon-button flex-1 text-orbit-clay-ink disabled:opacity-30" aria-label="Delete question">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 }
 
 function AddBar({ onAddQuestion, onAddSection }: { onAddQuestion: () => void; onAddSection: () => void }) {
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 h-px bg-gray-200" />
+    <div className="flex flex-wrap items-center gap-2 border-t border-orbit-line pt-4">
       <button type="button" onClick={onAddQuestion}
-        className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-dashed border-indigo-300 text-indigo-600 text-sm hover:bg-indigo-50 hover:border-indigo-500 transition-colors">
+        className="ui-btn ui-btn--secondary ui-btn--sm">
         <Plus className="w-4 h-4" /> Question
       </button>
       <button type="button" onClick={onAddSection}
-        className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-dashed border-gray-300 text-gray-500 text-sm hover:bg-gray-50 hover:border-gray-400 transition-colors">
+        className="ui-btn ui-btn--secondary ui-btn--sm">
         <Heading2 className="w-4 h-4" /> Section
       </button>
-      <div className="flex-1 h-px bg-gray-200" />
     </div>
   );
 }
@@ -351,7 +353,7 @@ export function QuestionPaperBuilder({ items, onChange, onUploadImage, uploading
       })}
       <AddBar onAddQuestion={addQuestion} onAddSection={addSection} />
       {questions.length > 0 && (
-        <div className="text-center text-xs text-gray-400 pb-2">
+        <div className="pb-2 text-center text-xs text-orbit-muted">
           {questions.length} question{questions.length !== 1 ? 's' : ''} · {questions.reduce((s, q) => s + q.positive_marks, 0)} marks total
         </div>
       )}

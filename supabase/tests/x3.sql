@@ -1,6 +1,6 @@
 begin;
 
-select plan(9);
+select plan(10);
 set local role postgres;
 
 insert into auth.users (id, aud, role, email, encrypted_password, raw_user_meta_data)
@@ -8,6 +8,13 @@ values
   ('00000000-0000-0000-0000-000000000301', 'authenticated', 'authenticated', 'x3-teacher@example.test', '', '{"role":"teacher","full_name":"X3 Teacher"}'::jsonb),
   ('00000000-0000-0000-0000-000000000302', 'authenticated', 'authenticated', 'x3-student@example.test', '', '{"role":"student","full_name":"X3 Student"}'::jsonb),
   ('00000000-0000-0000-0000-000000000303', 'authenticated', 'authenticated', 'x3-outsider@example.test', '', '{"role":"student","full_name":"X3 Outsider"}'::jsonb)
+on conflict (id) do nothing;
+
+insert into public.users (id, clerk_user_id, full_name, role, email)
+values
+  ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000301', 'X3 Teacher', 'teacher', 'x3-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000302', 'X3 Student', 'student', 'x3-student@example.test'),
+  ('00000000-0000-0000-0000-000000000303', '00000000-0000-0000-0000-000000000303', 'X3 Outsider', 'student', 'x3-outsider@example.test')
 on conflict (id) do nothing;
 
 insert into public.batches (id, teacher_id, name, join_code)
@@ -51,13 +58,20 @@ select lives_ok(
 select is(
   (select student_answer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid and question_id = '00000000-0000-0000-0000-000000000340'::uuid),
   'A'::text,
-  'saved answer is updated and remains readable to its owner'
+  'saved answer is readable to its owner'
 );
+select throws_ok(
+  $$select is_correct from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid$$,
+  '42501'::char(5), null::text,
+  'student cannot read grading fields during an attempt'
+);
+set local role postgres;
 select is(
   (select count(*)::integer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid and question_id = '00000000-0000-0000-0000-000000000340'::uuid and is_correct is null and marks_awarded = 0),
   1,
   'autosave clears stale grading state'
 );
+set local role authenticated;
 select is(
   (select count(*)::integer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid and question_id = '00000000-0000-0000-0000-000000000341'::uuid),
   0,

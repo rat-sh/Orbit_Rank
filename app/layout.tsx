@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Geist } from 'next/font/google';
+import { ClerkProvider } from '@clerk/nextjs';
 import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { StudentProvider } from '@/contexts/StudentContext';
@@ -20,12 +21,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={geist.className}>
       <body className="min-h-screen bg-gray-50" suppressHydrationWarning>
-        <AuthProvider>
-          <StudentProvider>
-            {children}
-            <Toaster position="top-right" richColors />
-          </StudentProvider>
-        </AuthProvider>
+        <ClerkProvider>
+          <AuthProvider>
+            <StudentProvider>
+              {children}
+              <Toaster position="top-right" richColors />
+            </StudentProvider>
+          </AuthProvider>
+        </ClerkProvider>
       </body>
     </html>
   );

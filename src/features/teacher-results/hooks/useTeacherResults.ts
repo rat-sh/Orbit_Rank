@@ -9,21 +9,33 @@ export function useTeacherResults(initialExamId?: string) {
   const [exams, setExams] = useState<{ id: string; title: string; subject?: string | null }[]>([]);
   const [submissions, setSubmissions] = useState<Awaited<ReturnType<typeof fetchSubmissions>>>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [examFilter, setExamFilter] = useState(initialExamId ?? '');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
-  const load = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    const [subs, examList] = await Promise.all([
-      fetchSubmissions(user.id, examFilter || null),
-      fetchTeacherExams(user.id),
-    ]);
-    setSubmissions(subs);
-    setExams(examList);
-    setLoading(false);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setError(false);
+    if (!user) {
+      setSubmissions([]);
+      setExams([]);
+      if (!silent) setLoading(false);
+      return;
+    }
+    try {
+      const [subs, examList] = await Promise.all([
+        fetchSubmissions(examFilter || null),
+        fetchTeacherExams(),
+      ]);
+      setSubmissions(subs);
+      setExams(examList);
+    } catch {
+      setError(true);
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, [user, examFilter]);
 
   useEffect(() => {
@@ -33,7 +45,7 @@ export function useTeacherResults(initialExamId?: string) {
 
   // 15-second polling
   useEffect(() => {
-    pollingRef.current = setInterval(() => void load(), 15_000);
+    pollingRef.current = setInterval(() => void load(true), 15_000);
     return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
   }, [load]);
 
@@ -43,23 +55,24 @@ export function useTeacherResults(initialExamId?: string) {
     return name.includes(debouncedSearch.toLowerCase());
   });
 
+  const gradedScores = filtered.flatMap((result) => {
+    const total = (result.exams as { total_marks?: number } | null)?.total_marks;
+    return result.score !== null && total ? [{ score: result.score, total }] : [];
+  });
   const stats = {
     total: filtered.length,
-    avgScore: filtered.length
-      ? Math.round(filtered.reduce((acc, r) => acc + (r.score ?? 0), 0) / filtered.length)
-      : 0,
-    passRate: filtered.length
+    avgScore: gradedScores.length
+      ? Math.round(gradedScores.reduce((sum, result) => sum + result.score, 0) / gradedScores.length)
+      : null,
+    passRate: gradedScores.length
       ? Math.round(
-          (filtered.filter((r) => {
-            const total = (r.exams as { total_marks?: number } | null)?.total_marks ?? 100;
-            return ((r.score ?? 0) / total) * 100 >= 40;
-          }).length / filtered.length) * 100,
+          (gradedScores.filter((result) => (result.score / result.total) * 100 >= 40).length / gradedScores.length) * 100,
         )
-      : 0,
+      : null,
   };
 
   return {
-    exams, submissions: filtered, loading,
+    exams, submissions: filtered, loading, error,
     examFilter, setExamFilter,
     search, setSearch,
     stats, refresh: load,

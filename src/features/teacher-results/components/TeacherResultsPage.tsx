@@ -1,304 +1,228 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
-import { Search, Download, Eye, X, CheckCircle, XCircle } from 'lucide-react';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BarChart3, BookOpenCheck, Download, Eye, GraduationCap, RefreshCw, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '@/shared/services/supabase-client';
 import { useAuth } from '@/contexts/AuthContext';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import type { ExamSubmission, SubmissionAnswer } from '@/shared/types/database.types';
+import { Badge } from '@/shared/components/ui/Badge';
+import { Button } from '@/shared/components/ui/Button';
+import { Card, CardHeader } from '@/shared/components/ui/Card';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Spinner } from '@/shared/components/ui/Spinner';
+import {
+  fetchResultAnswers, fetchTeacherResults, fetchTeacherExams, releaseExamResults,
+  type TeacherResult, type TeacherResultAnswer,
+} from '../services/teacher-results.service';
+import { downloadResultPDF } from '../utils/results-pdf.utils';
+
+type TeacherExam = Awaited<ReturnType<typeof fetchTeacherExams>>[number];
+
+const formatDuration = (startedAt: string, submittedAt: string) => {
+  const seconds = Math.max(0, Math.round((new Date(submittedAt).getTime() - new Date(startedAt).getTime()) / 1000));
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+};
 
 export function TeacherResultsPage() {
   const { user } = useAuth();
-  const [submissions, setSubmissions] = useState<ExamSubmission[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [exams, setExams] = useState<TeacherExam[]>([]);
+  const [results, setResults] = useState<TeacherResult[]>([]);
   const [selectedExam, setSelectedExam] = useState('all');
-  const [selectedResult, setSelectedResult] = useState<ExamSubmission | null>(null);
-  const [exams, setExams] = useState<{ id: string; title: string }[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [releasing, setReleasing] = useState(false);
+  const [selected, setSelected] = useState<TeacherResult | null>(null);
+  const [answers, setAnswers] = useState<TeacherResultAnswer[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
 
-  const fetchResults = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     if (!user) return;
-      // get all exams belonging to this teacher
-      const { data: examData } = await supabase
-        .from('exams')
-        .select('id, title')
-        .eq('teacher_id', user.id);
-
-      setExams(examData ?? []);
-      const examIds = (examData ?? []).map((e) => e.id);
-      if (examIds.length === 0) { setSubmissions([]); setLoading(false); return; }
-
-      const { data: submissionsData } = await supabase
-        .from('exam_submissions')
-        .select(`
-          *,
-          exams(*, batches(*)),
-          submission_answers(*, questions(*))
-        `)
-        .in('exam_id', examIds)
-        .not('submitted_at', 'is', null)
-        .order('submitted_at', { ascending: false });
-
-      if (submissionsData && submissionsData.length > 0) {
-        const studentIds = Array.from(new Set(submissionsData.map((s) => s.student_id)));
-        const { data: usersData } = await supabase.from('users').select('id, full_name, email').in('id', studentIds);
-        const userMap = new Map((usersData ?? []).map((u) => [u.id, u]));
-
-        const enriched = submissionsData.map((s) => {
-          const userObj = userMap.get(s.student_id);
-          return {
-            ...s,
-            users: {
-              full_name: userObj?.full_name ?? 'Student',
-              email: userObj?.email ?? null,
-            },
-          };
-        });
-
-        setSubmissions(enriched as ExamSubmission[]);
-      } else {
-        setSubmissions([]);
-      }
+    if (quiet) setRefreshing(true); else setLoading(true);
+    setLoadError(false);
+    try {
+      const [examList, submissions] = await Promise.all([
+        fetchTeacherExams(), fetchTeacherResults(selectedExam === 'all' ? null : selectedExam),
+      ]);
+      setExams(examList);
+      setResults(submissions);
+    } catch {
+      setLoadError(true);
+      toast.error('Could not load results. Check your connection and try again.');
+    } finally {
       setLoading(false);
-  }, [user]);
+      setRefreshing(false);
+    }
+  }, [selectedExam, user]);
 
   useEffect(() => {
-    const initialFetch = window.setTimeout(() => { void fetchResults(); }, 0);
-    const interval = window.setInterval(() => { void fetchResults(); }, 15_000);
-    return () => { window.clearTimeout(initialFetch); window.clearInterval(interval); };
-  }, [fetchResults]);
+    const timeout = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [load]);
 
-  const filtered = submissions.filter((s) => {
-    const name = (s.users as unknown as { full_name: string })?.full_name ?? '';
-    const title = s.exams?.title ?? '';
-    const matchSearch = name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      title.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchExam = selectedExam === 'all' || s.exam_id === selectedExam;
-    return matchSearch && matchExam;
+  const filtered = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    if (!query) return results;
+    return results.filter((result) =>
+      result.student_name.toLocaleLowerCase().includes(query)
+      || result.exam_title.toLocaleLowerCase().includes(query)
+      || result.batch_name.toLocaleLowerCase().includes(query),
+    );
+  }, [results, search]);
+
+  const completed = filtered.filter((result) => result.grading_status === 'completed');
+  const percentages = completed.flatMap((result) => {
+    const percentage = result.percentage ?? (result.total_score !== null && result.total_marks ? result.total_score / result.total_marks * 100 : null);
+    return percentage === null ? [] : [percentage];
   });
+  const average = percentages.length ? percentages.reduce((sum, percentage) => sum + percentage, 0) / percentages.length : null;
+  const passRate = percentages.length ? percentages.filter((percentage) => percentage >= 40).length / percentages.length * 100 : null;
+  const activeExam = exams.find((exam) => exam.id === selectedExam);
+  const examResults = selectedExam === 'all' ? [] : results;
+  const canRelease = Boolean(activeExam?.manual_grading_required)
+    && examResults.length > 0
+    && examResults.every((result) => result.grading_status === 'completed')
+    && examResults.some((result) => !result.results_released_at);
 
-  const avgScore = filtered.length
-    ? filtered.reduce((sum, s) => {
-      const pct = s.exams?.total_marks ? ((s.total_score ?? 0) / s.exams.total_marks) * 100 : 0;
-      return sum + pct;
-    }, 0) / filtered.length
-    : 0;
-
-  const passRate = filtered.length
-    ? (filtered.filter((s) => {
-      const pct = s.exams?.total_marks ? ((s.total_score ?? 0) / s.exams.total_marks) * 100 : 0;
-      return pct >= 40;
-    }).length / filtered.length) * 100
-    : 0;
-
-  const timeTaken = (s: ExamSubmission) => {
-    if (!s.started_at || !s.submitted_at) return 'N/A';
-    const diff = (new Date(s.submitted_at).getTime() - new Date(s.started_at).getTime()) / 60000;
-    return `${Math.floor(diff)}m ${Math.round((diff % 1) * 60)}s`;
+  const openResult = async (result: TeacherResult) => {
+    setSelected(result);
+    setAnswers([]);
+    setDetailLoading(true);
+    try {
+      setAnswers(await fetchResultAnswers(result.submission_id));
+    } catch {
+      toast.error('Could not load this student’s answer review.');
+    } finally {
+      setDetailLoading(false);
+    }
   };
 
-  const downloadPDF = (s: ExamSubmission) => {
-    const doc = new jsPDF();
-    const name = (s.users as unknown as { full_name: string })?.full_name ?? 'Student';
-    const batchName = (s.exams as unknown as { batches: { name: string } })?.batches?.name ?? 'N/A';
-
-    doc.setFontSize(18);
-    doc.text('Exam Result Report', 14, 20);
-    doc.setFontSize(11);
-    doc.text(`Student: ${name}`, 14, 32);
-    doc.text(`Exam: ${s.exams?.title ?? ''}`, 14, 40);
-    doc.text(`Batch: ${batchName}`, 14, 48);
-    doc.text(`Score: ${s.total_score ?? 0} / ${s.exams?.total_marks ?? 0}`, 14, 56);
-    doc.text(`Time Taken: ${timeTaken(s)}`, 14, 64);
-    doc.text(`Submitted: ${s.submitted_at ? new Date(s.submitted_at).toLocaleString() : 'N/A'}`, 14, 72);
-
-    if (s.submission_answers && s.submission_answers.length > 0) {
-      autoTable(doc, {
-        startY: 80,
-        head: [['#', 'Question', 'Your Answer', 'Correct Answer', 'Marks']],
-        body: s.submission_answers.map((a: SubmissionAnswer, i: number) => [
-          i + 1,
-          a.questions?.question_text?.slice(0, 60) + (a.questions?.question_text && a.questions.question_text.length > 60 ? '…' : ''),
-          a.student_answer ?? '—',
-          a.questions?.correct_answer ?? '—',
-          a.is_correct ? `+${a.marks_awarded}` : '0',
-        ]),
-        styles: { fontSize: 8 },
-        headStyles: { fillColor: [79, 70, 229] },
-      });
+  const exportResult = async (result: TeacherResult, details?: TeacherResultAnswer[]) => {
+    if (result.total_score === null) {
+      toast.error('This result does not have a released score to export yet.');
+      return;
     }
+    try {
+      const answerDetails = details ?? await fetchResultAnswers(result.submission_id);
+      await downloadResultPDF({
+        studentName: result.student_name,
+        examTitle: result.exam_title,
+        score: result.total_score,
+        totalMarks: result.total_marks,
+        submittedAt: result.submitted_at,
+        answers: answerDetails.map((answer) => ({
+          question_text: answer.question_text,
+          student_answer: answer.student_answer ?? undefined,
+          correct_answer: answer.correct_answer ?? undefined,
+          is_correct: answer.is_correct ?? undefined,
+          marks_awarded: answer.marks_awarded,
+        })),
+      });
+    } catch {
+      toast.error('Could not create the result report.');
+    }
+  };
 
-    doc.save(`result_${name.replace(/\s+/g, '_')}_${s.exams?.title?.replace(/\s+/g, '_') ?? ''}.pdf`);
-    toast.success('PDF downloaded!');
+  const publishResults = async () => {
+    if (!activeExam || !canRelease) return;
+    setReleasing(true);
+    try {
+      const count = await releaseExamResults(activeExam.id);
+      toast.success(`Results released to ${count} submitted ${count === 1 ? 'student' : 'students'}.`);
+      await load(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Results could not be released.');
+    } finally {
+      setReleasing(false);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-gray-900 text-xl font-semibold">Student Results</h2>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-orbit-ink">Results</h1>
+          <p className="mt-1 text-sm text-orbit-muted">Review submitted work, analyse question performance and release finished results.</p>
+        </div>
+        <Button variant="secondary" size="sm" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void load(true)} loading={refreshing}>Refresh</Button>
+      </header>
+
+      {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-orbit-saf-bg px-4 py-3 text-sm text-orbit-saf-ink"><span>{results.length ? 'Latest results could not be refreshed; showing the last successfully loaded records.' : 'Results could not be loaded. This may indicate an unavailable results service.'}</span><Button variant="secondary" size="sm" onClick={() => void load(true)}>Retry</Button></div>}
+
+      <div className="flex flex-wrap gap-2">
+        <Link href={selectedExam === 'all' ? '/teacher/results/analytics' : `/teacher/results/analytics?exam=${selectedExam}`} className="ui-btn ui-btn--secondary ui-btn--sm"><BarChart3 className="h-4 w-4" />Test analytics</Link>
+        <Link href={selectedExam === 'all' ? '/teacher/results/grading' : `/teacher/results/grading?exam=${selectedExam}`} className="ui-btn ui-btn--secondary ui-btn--sm"><GraduationCap className="h-4 w-4" />Manual grading</Link>
+        {canRelease && <Button size="sm" onClick={() => void publishResults()} loading={releasing} icon={<Send className="h-4 w-4" />}>Release results</Button>}
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {[
-          { label: 'Total Submissions', val: filtered.length },
-          { label: 'Average Score', val: `${avgScore.toFixed(1)}%` },
-          { label: 'Pass Rate (≥40%)', val: `${passRate.toFixed(1)}%` },
-        ].map(({ label, val }) => (
-          <div key={label} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <p className="text-gray-600 mb-2 text-sm">{label}</p>
-            <p className="text-2xl font-semibold text-gray-900">{val}</p>
-          </div>
-        ))}
-      </div>
+      <section className="grid gap-3 sm:grid-cols-3" aria-label="Result summary">
+        <Card><p className="text-sm text-orbit-muted">Submitted</p><p className="mt-2 font-display text-3xl font-semibold text-orbit-ink">{loading ? '—' : filtered.length}</p></Card>
+        <Card><p className="text-sm text-orbit-muted">Class average</p><p className="mt-2 font-display text-3xl font-semibold text-orbit-ink">{loading || average === null ? '—' : `${average.toFixed(1)}%`}</p><p className="mt-1 text-xs text-orbit-muted">Graded submissions only</p></Card>
+        <Card><p className="text-sm text-orbit-muted">At or above 40%</p><p className="mt-2 font-display text-3xl font-semibold text-orbit-ink">{loading || passRate === null ? '—' : `${passRate.toFixed(1)}%`}</p></Card>
+      </section>
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <input type="text" placeholder="Search student or exam…" value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
-          </div>
-          <select value={selectedExam} onChange={(e) => setSelectedExam(e.target.value)}
-            className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
-            <option value="all">All Exams</option>
-            {exams.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+      <Card padding={false}>
+        <CardHeader title="Student results" description="Scores are kept private from students until a teacher releases them." />
+        <div className="grid gap-3 px-5 pb-4 md:grid-cols-[minmax(0,1fr)_minmax(240px,0.6fr)]">
+          <label className="sr-only" htmlFor="results-search">Search student, test, or batch</label>
+          <input id="results-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, test, or batch" className="ui-input" />
+          <label className="sr-only" htmlFor="results-exam-filter">Filter by test</label>
+          <select id="results-exam-filter" value={selectedExam} onChange={(event) => setSelectedExam(event.target.value)} className="ui-input">
+            <option value="all">All tests</option>
+            {exams.map((exam) => <option value={exam.id} key={exam.id}>{exam.title}</option>)}
           </select>
         </div>
-      </div>
-
-      {/* Table */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        {loading ? (
-          <div className="flex justify-center py-16"><div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>
+        {loading ? <div className="grid min-h-56 place-items-center"><Spinner size="lg" /></div> : loadError && results.length === 0 ? (
+          <div className="px-5 pb-5"><EmptyState icon={BookOpenCheck} title="Results unavailable" description="The results service could not be read. Retry after confirming the required database migration is available." action={<Button variant="secondary" size="sm" onClick={() => void load(true)}>Retry</Button>} /></div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-16 text-gray-500 text-sm">No results found.</div>
+          <div className="px-5 pb-5"><EmptyState icon={BookOpenCheck} title="No submitted results yet" description="Results will appear after students submit a test assigned to one of your batches." /></div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50 border-b border-gray-200">
-                <tr>
-                  {['Student Name', 'Exam', 'Batch', 'Score', 'Status', 'Tab switches', 'Submitted', 'Actions'].map((h) => (
-                    <th key={h} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wide">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {filtered.map((s) => {
-                  const pct = s.exams?.total_marks ? Math.round(((s.total_score ?? 0) / s.exams.total_marks) * 100) : 0;
-                  const passed = pct >= 40;
-                  const name = (s.users as unknown as { full_name: string })?.full_name ?? 'Student';
-                  const batchName = (s.exams as unknown as { batches?: { name: string } })?.batches?.name ?? '—';
-                  return (
-                    <tr key={s.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 text-sm text-gray-900 font-medium">{name}</td>
-                      <td className="px-6 py-4 text-sm text-gray-900">{s.exams?.title}</td>
-                      <td className="px-6 py-4 text-sm text-gray-600">{batchName}</td>
-                      <td className="px-6 py-4 text-sm text-gray-900 font-medium">
-                        {s.total_score ?? 0}/{s.exams?.total_marks ?? 0}
-                        <span className="ml-1 text-xs text-gray-500">({pct}%)</span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${passed ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                          {passed ? <CheckCircle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                          {passed ? 'Passed' : 'Failed'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">{s.tab_switch_count}</td>
-                      <td className="px-6 py-4 text-sm text-gray-500">
-                        {s.submitted_at ? new Date(s.submitted_at).toLocaleString() : '—'}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => setSelectedResult(s)} className="text-indigo-600 hover:text-indigo-800 p-1 rounded hover:bg-indigo-50">
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          <button onClick={() => downloadPDF(s)} className="text-gray-500 hover:text-gray-800 p-1 rounded hover:bg-gray-100">
-                            <Download className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
+            <table className="ui-table min-w-0" aria-label="Student results">
+              <thead><tr><th scope="col">Student</th><th scope="col">Test · batch</th><th scope="col">Score</th><th scope="col">Review state</th><th scope="col">Time taken</th><th scope="col">Submitted</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>{filtered.map((result) => {
+                const released = Boolean(result.results_released_at);
+                const gradePending = result.grading_status !== 'completed';
+                return <tr key={result.submission_id}>
+                  <td className="font-medium text-orbit-ink">{result.student_name}</td>
+                  <td><span className="block font-medium text-orbit-ink">{result.exam_title}</span><span className="text-xs text-orbit-muted">{result.batch_name}</span></td>
+                  <td className="font-semibold text-orbit-ink">{gradePending ? <span className="text-orbit-muted">Awaiting grading</span> : result.total_score === null ? <span className="text-orbit-muted">Score unavailable</span> : `${result.total_score} / ${result.total_marks}`}</td>
+                  <td><Badge variant={gradePending ? 'clay' : released ? 'sage' : 'saf'}>{gradePending ? 'Needs grading' : released ? 'Released' : 'Ready to release'}</Badge></td>
+                  <td>{formatDuration(result.started_at, result.submitted_at)}</td>
+                  <td>{new Date(result.submitted_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                  <td><div className="flex items-center gap-1"><Button variant="ghost" size="sm" aria-label={`View ${result.student_name}'s result`} onClick={() => void openResult(result)} icon={<Eye className="h-4 w-4" />} /><Button variant="ghost" size="sm" aria-label={`Download ${result.student_name}'s result`} onClick={() => void exportResult(result)} disabled={result.total_score === null} icon={<Download className="h-4 w-4" />} /></div></td>
+                </tr>;
+              })}</tbody>
             </table>
           </div>
         )}
-      </div>
+      </Card>
 
-      {/* Detail Modal */}
-      {selectedResult && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
-              <h3 className="font-semibold text-gray-900 text-lg">Result Preview</h3>
-              <div className="flex items-center gap-2">
-                <button onClick={() => downloadPDF(selectedResult)}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">
-                  <Download className="w-4 h-4" /> PDF
-                </button>
-                <button onClick={() => setSelectedResult(null)} className="p-2 hover:bg-gray-100 rounded-lg">
-                  <X className="w-5 h-5 text-gray-500" />
-                </button>
-              </div>
-            </div>
-            <div className="p-6 space-y-4">
-              {/* Summary */}
-              <div className="grid grid-cols-2 gap-4 bg-gray-50 rounded-lg p-4">
-                {[
-                  { label: 'Student', val: (selectedResult.users as unknown as { full_name: string })?.full_name },
-                  { label: 'Exam', val: selectedResult.exams?.title },
-                  { label: 'Batch', val: (selectedResult.exams as unknown as { batches?: { name: string } })?.batches?.name ?? '—' },
-                  { label: 'Score', val: `${selectedResult.total_score ?? 0} / ${selectedResult.exams?.total_marks ?? 0}` },
-                  { label: 'Time Taken', val: timeTaken(selectedResult) },
-                  { label: 'Submitted', val: selectedResult.submitted_at ? new Date(selectedResult.submitted_at).toLocaleString() : 'N/A' },
-                ].map(({ label, val }) => (
-                  <div key={label}>
-                    <p className="text-xs text-gray-500 uppercase tracking-wide">{label}</p>
-                    <p className="text-sm font-medium text-gray-900 mt-0.5">{val}</p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Question-wise breakdown */}
-              {selectedResult.submission_answers && selectedResult.submission_answers.length > 0 && (
-                <div>
-                  <h4 className="font-semibold text-gray-900 mb-3">Question-wise Breakdown</h4>
-                  <div className="space-y-3">
-                    {selectedResult.submission_answers.map((a: SubmissionAnswer, i: number) => (
-                      <div key={a.id} className={`p-4 rounded-lg border ${a.is_correct ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1">
-                            <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Q{i + 1}</p>
-                            <p className="text-sm text-gray-900">{a.questions?.question_text}</p>
-                          </div>
-                          <span className={`shrink-0 text-xs font-bold ${a.is_correct ? 'text-green-700' : 'text-red-700'}`}>
-                            {a.is_correct ? `+${a.marks_awarded}` : '0'}
-                          </span>
-                        </div>
-                        <div className="mt-2 grid grid-cols-2 gap-3 text-xs">
-                          <div>
-                            <span className="text-gray-500">Student Answer: </span>
-                            <span className="font-medium text-gray-900">{a.student_answer ?? '—'}</span>
-                          </div>
-                          <div>
-                            <span className="text-gray-500">Correct Answer: </span>
-                            <span className="font-medium text-green-700">{a.questions?.correct_answer ?? '—'}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+      {selected && <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+        <section className="ui-card--dialog max-h-[90vh] w-full max-w-3xl overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="result-dialog-title">
+          <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-orbit-line bg-orbit-surface px-5 py-4">
+            <div><h2 id="result-dialog-title" className="font-display text-xl font-semibold text-orbit-ink">{selected.student_name}</h2><p className="mt-1 text-sm text-orbit-muted">{selected.exam_title} · {selected.batch_name}</p></div>
+            <div className="flex gap-2"><Button variant="secondary" size="sm" onClick={() => void exportResult(selected, answers)} icon={<Download className="h-4 w-4" />}>PDF</Button><Button variant="ghost" size="sm" onClick={() => setSelected(null)} aria-label="Close result" icon={<X className="h-4 w-4" />} /></div>
           </div>
-        </div>
-      )}
+          <div className="space-y-5 p-5">
+            <div className="grid gap-x-5 gap-y-3 border-y border-orbit-line py-4 sm:grid-cols-3 sm:divide-x sm:divide-orbit-line">
+              <div className="sm:pr-4"><p className="text-xs text-orbit-muted">Score</p><p className="mt-1 font-semibold text-orbit-ink">{selected.total_score === null ? 'Awaiting grading' : `${selected.total_score} / ${selected.total_marks}`}</p></div>
+              <div className="sm:px-4"><p className="text-xs text-orbit-muted">Time taken</p><p className="mt-1 font-semibold text-orbit-ink">{formatDuration(selected.started_at, selected.submitted_at)}</p></div>
+              <div className="sm:pl-4"><p className="text-xs text-orbit-muted">Result visibility</p><p className="mt-1 font-semibold text-orbit-ink">{selected.results_released_at ? 'Released' : 'Private to teacher'}</p></div>
+            </div>
+            <div>
+              <h3 className="mb-3 font-semibold text-orbit-ink">Answer review</h3>
+              {detailLoading ? <div className="grid min-h-28 place-items-center"><Spinner /></div> : answers.length ? <ol className="divide-y divide-orbit-line">{answers.map((answer, index) => <li key={answer.question_id} className="py-4">
+                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold text-orbit-muted">Question {index + 1}{answer.question_type === 'theoretical' ? ' · written' : ''}</p><p className="mt-1 text-sm font-medium text-orbit-ink">{answer.question_text}</p></div><Badge variant={answer.question_type === 'theoretical' ? 'saf' : answer.is_correct ? 'sage' : 'clay'}>{answer.marks_awarded} / {answer.max_marks}</Badge></div>
+                <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2"><p><span className="text-orbit-muted">Student answer: </span>{answer.student_answer || 'No answer'}</p><p><span className="text-orbit-muted">Answer key: </span>{answer.correct_answer || 'Not set'}</p></div>
+                {answer.manual_feedback && <p className="mt-3 border-l-2 border-orbit-sage pl-3 text-sm text-orbit-muted">Feedback: {answer.manual_feedback}</p>}
+              </li>)}</ol> : <p className="text-sm text-orbit-muted">No question review is available for this attempt.</p>}
+            </div>
+            {selected.grading_status === 'pending' && <Link className="ui-btn ui-btn--primary" href={`/teacher/results/grading?exam=${selected.exam_id}`}><GraduationCap className="h-4 w-4" />Continue grading</Link>}
+          </div>
+        </section>
+      </div>}
     </div>
   );
 }

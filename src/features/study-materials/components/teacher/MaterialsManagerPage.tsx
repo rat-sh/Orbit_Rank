@@ -3,13 +3,14 @@ import { useState, useEffect, useRef } from 'react';
 import {
   FolderPlus, Plus, Folder, FolderOpen,
   FileText, Video, BookOpen, ClipboardList, X, Trash2,
-  ExternalLink, Upload, LoaderCircle,
+  ExternalLink, Upload, LoaderCircle, RefreshCw, AudioLines,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useStudyFolders } from '@/features/study-materials/hooks/useStudyFolders';
 import { useStudyMaterials } from '@/features/study-materials/hooks/useStudyMaterials';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Button } from '@/shared/components/ui/Button';
 import { Spinner } from '@/shared/components/ui/Spinner';
 import type { StudyFolder, MaterialType } from '@/features/study-materials/types/study-materials.types';
 import { MATERIAL_TYPE_META as META } from '@/features/study-materials/types/study-materials.types';
@@ -22,6 +23,8 @@ const TYPE_ICONS: Record<MaterialType, React.ComponentType<{ className?: string 
   note:          BookOpen,
   assignment:    ClipboardList,
   practice_exam: BookOpen,
+  link:          ExternalLink,
+  recording:     AudioLines,
 };
 
 // ─── Folder Tree ───────────────────────────────────────────────────────────
@@ -43,8 +46,18 @@ function FolderNode({
     <div>
       <div
         onClick={() => { setOpen((v) => !v); onSelect(folder.id); }}
-        className={`group flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors text-sm
-          ${isActive ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-gray-700 hover:bg-gray-50'}`}
+        role="treeitem"
+        aria-expanded={hasChildren ? open : undefined}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            setOpen((value) => !value);
+            onSelect(folder.id);
+          }
+        }}
+        className={`group flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-orbit-pine
+          ${isActive ? 'bg-orbit-pine-bg font-medium text-orbit-pine' : 'text-orbit-ink hover:bg-orbit-bg'}`}
         style={{ paddingLeft: `${12 + depth * 16}px` }}
       >
         {hasChildren
@@ -54,8 +67,9 @@ function FolderNode({
         <span className="flex-1 truncate">{folder.name}</span>
         <button
           type="button"
+          aria-label={`Delete ${folder.name} folder`}
           onClick={(e) => { e.stopPropagation(); onDelete(folder.id, folder.name); }}
-          className="opacity-0 group-hover:opacity-100 p-0.5 text-gray-400 hover:text-red-500 transition-all"
+          className="ui-icon-button opacity-100 transition-[color,background-color,border-color,box-shadow,transform] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -88,27 +102,28 @@ function CreateFolderModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-        <h3 className="font-semibold text-gray-900 mb-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="presentation">
+      <section className="ui-card--dialog w-full max-w-sm p-6" role="dialog" aria-modal="true" aria-labelledby="new-folder-title">
+        <h2 id="new-folder-title" className="mb-4 font-display text-lg font-semibold text-orbit-ink">
           {parentId ? 'New Subfolder' : 'New Folder'}
-        </h3>
+        </h2>
         <form onSubmit={submit} className="space-y-4">
+          <label htmlFor="new-folder-name" className="sr-only">Folder name</label>
           <input
-            autoFocus
+            id="new-folder-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Aptitude → Reasoning"
-            className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="ui-input"
           />
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
-            <button type="submit" disabled={saving || !name.trim()} className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+            <button type="button" onClick={onClose} className="ui-btn ui-btn--secondary flex-1">Cancel</button>
+            <button type="submit" disabled={saving || !name.trim()} className="ui-btn ui-btn--primary flex-1">
               {saving ? 'Creating…' : 'Create'}
             </button>
           </div>
         </form>
-      </div>
+      </section>
     </div>
   );
 }
@@ -149,23 +164,24 @@ function AddMaterialModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between">
-          <h3 className="font-semibold text-gray-900">Add Material</h3>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg"><X className="w-5 h-5 text-gray-500" /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="presentation">
+      <section className="ui-card--dialog w-full max-w-md max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="add-material-title">
+        <div className="flex items-center justify-between border-b border-orbit-line px-6 py-4">
+          <h2 id="add-material-title" className="font-display text-lg font-semibold text-orbit-ink">Add material</h2>
+          <button onClick={onClose} aria-label="Close add material" className="grid h-9 w-9 place-items-center rounded-lg text-orbit-muted hover:bg-orbit-bg"><X className="h-5 w-5" /></button>
         </div>
         <form onSubmit={submit} className="p-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Title <span className="text-red-500">*</span></label>
+            <label htmlFor="material-title" className="ui-field__label mb-1.5 block">Title <span className="text-orbit-clay-ink">*</span></label>
             <input value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+              id="material-title"
               placeholder="e.g. Blood Relations Notes" required
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              className="ui-input w-full" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Type</label>
+            <label htmlFor="material-type" className="ui-field__label mb-1.5 block">Type</label>
             <select value={form.materialType} onChange={(e) => setForm((p) => ({ ...p, materialType: e.target.value as MaterialType }))}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              id="material-type" className="ui-input w-full">
               {(Object.keys(META) as MaterialType[]).map((t) => (
                 <option key={t} value={t}>{META[t].label}</option>
               ))}
@@ -173,41 +189,43 @@ function AddMaterialModal({
           </div>
           {needsFile && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">PDF File <span className="text-red-500">*</span></label>
-              <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-indigo-400 transition-colors"
+              <label className="ui-field__label mb-1.5 block">PDF file <span className="text-orbit-clay-ink">*</span></label>
+              <button type="button" className="w-full cursor-pointer rounded-md border border-dashed border-orbit-line p-4 text-center transition-colors hover:border-orbit-pine hover:bg-orbit-bg"
                 onClick={() => fileRef.current?.click()}>
                 {file
                   ? <p className="text-sm text-gray-700">{file.name}</p>
                   : <><Upload className="w-6 h-6 text-gray-400 mx-auto mb-1" /><p className="text-sm text-gray-500">Click to upload PDF</p></>
                 }
-              </div>
+              </button>
               <input ref={fileRef} type="file" accept="application/pdf" className="hidden"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </div>
           )}
           {needsUrl && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Video URL <span className="text-red-500">*</span></label>
+              <label htmlFor="material-url" className="ui-field__label mb-1.5 block">Video URL <span className="text-orbit-clay-ink">*</span></label>
               <input type="url" value={form.externalUrl} onChange={(e) => setForm((p) => ({ ...p, externalUrl: e.target.value }))}
+                id="material-url"
                 placeholder="https://youtube.com/watch?v=..."
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                className="ui-input w-full" />
             </div>
           )}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Description (optional)</label>
+            <label htmlFor="material-description" className="ui-field__label mb-1.5 block">Description (optional)</label>
             <textarea value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+              id="material-description"
               rows={2} placeholder="Brief description…"
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" />
+              className="ui-input w-full resize-none" />
           </div>
           <div className="flex gap-2 pt-1">
-            <button type="button" onClick={onClose} className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+            <button type="button" onClick={onClose} className="ui-btn ui-btn--secondary flex-1">Cancel</button>
             <button type="submit" disabled={saving}
-              className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-2">
+              className="ui-btn ui-btn--primary flex-1 disabled:cursor-not-allowed">
               {saving ? <><LoaderCircle className="w-4 h-4 animate-spin" />Uploading…</> : 'Add Material'}
             </button>
           </div>
         </form>
-      </div>
+      </section>
     </div>
   );
 }
@@ -222,8 +240,8 @@ export function MaterialsManagerPage() {
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [showAddMaterial, setShowAddMaterial] = useState(false);
 
-  const { load: loadFolders, tree, loading: foldersLoading } = folderHook;
-  const { load: loadMaterials, materials, loading: materialsLoading } = materialHook;
+  const { load: loadFolders, tree, loading: foldersLoading, error: foldersError } = folderHook;
+  const { load: loadMaterials, materials, loading: materialsLoading, error: materialsError } = materialHook;
 
   useEffect(() => {
     if (user?.id) void loadFolders();
@@ -244,18 +262,25 @@ export function MaterialsManagerPage() {
   const activeFolder = folderHook.folders.find((f) => f.id === activeFolderId);
 
   return (
-    <div className="flex gap-6 h-full min-h-[70vh]">
+    <div className="space-y-5">
+      <header>
+        <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-orbit-ink">Study materials</h1>
+        <p className="mt-1 text-sm text-orbit-muted">Organize and share resources with your batches.</p>
+      </header>
+      <div className="grid min-h-[65vh] grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
       {/* Left: folder tree */}
-      <div className="w-64 shrink-0 bg-white rounded-xl border border-gray-200 flex flex-col">
-        <div className="px-4 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-900">Folders</h3>
-          <button onClick={() => setShowCreateFolder(true)} className="p-1.5 rounded-lg hover:bg-indigo-50 text-indigo-600" title="New root folder">
+      <aside className="min-w-0 lg:border-r lg:border-orbit-line lg:pr-5">
+        <div className="flex items-center justify-between pb-3">
+          <h2 className="text-sm font-semibold text-orbit-ink">Folders</h2>
+          <button onClick={() => setShowCreateFolder(true)} className="ui-icon-button" aria-label="New root folder" title="New root folder">
             <FolderPlus className="w-4 h-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-2">
+        <div className="max-h-[65vh] overflow-y-auto py-1">
           {foldersLoading
             ? <div className="flex justify-center py-8"><Spinner /></div>
+            : foldersError
+              ? <EmptyState icon={Folder} title="Folders unavailable" description="The folder list could not be loaded." action={<Button variant="secondary" size="sm" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void loadFolders()}>Retry</Button>} />
             : tree.length === 0
               ? <p className="text-xs text-gray-400 text-center px-4 py-8">No folders yet. Click + to create one.</p>
               : tree.map((f) => (
@@ -266,69 +291,68 @@ export function MaterialsManagerPage() {
                 ))
           }
         </div>
-      </div>
+      </aside>
 
       {/* Right: folder contents */}
-      <div className="flex-1 bg-white rounded-xl border border-gray-200 flex flex-col">
+      <section className="min-w-0">
         {!activeFolderId ? (
           <div className="flex-1 flex items-center justify-center">
             <EmptyState icon={Folder} title="Select a folder" description="Choose a folder from the left to view its materials." />
           </div>
         ) : (
           <>
-            <div className="px-5 pt-5 pb-4 border-b border-gray-100 flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-orbit-line pb-4">
               <div>
-                <h3 className="font-semibold text-gray-900">{activeFolder?.name ?? 'Folder'}</h3>
-                <p className="text-sm text-gray-500 mt-0.5">{materials.length} item{materials.length !== 1 ? 's' : ''}</p>
+                <h2 className="font-display text-xl font-semibold text-orbit-ink">{activeFolder?.name ?? 'Folder'}</h2>
+                <p className="mt-0.5 text-sm text-orbit-muted">{materials.length} item{materials.length !== 1 ? 's' : ''}</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button onClick={() => setShowCreateFolder(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50">
+                  className="ui-btn ui-btn--secondary ui-btn--sm">
                   <FolderPlus className="w-4 h-4" /> Subfolder
                 </button>
                 <button onClick={() => setShowAddMaterial(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">
+                  className="ui-btn ui-btn--primary ui-btn--sm">
                   <Plus className="w-4 h-4" /> Add Material
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5">
+            <div className="overflow-y-auto pt-4">
               {materialsLoading ? (
                 <div className="flex justify-center py-12"><Spinner /></div>
+              ) : materialsError ? (
+                <EmptyState icon={BookOpen} title="Materials unavailable" description="The contents of this folder could not be loaded." action={<Button variant="secondary" size="sm" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void loadMaterials(activeFolderId)}>Retry</Button>} />
               ) : materials.length === 0 ? (
                 <EmptyState icon={BookOpen} title="No materials yet" description="Click 'Add Material' to upload PDFs, videos, or notes." />
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="divide-y divide-orbit-line">
                   {materials.map((m) => {
                     const Icon = TYPE_ICONS[m.material_type as MaterialType] ?? FileText;
                     const meta = META[m.material_type as MaterialType];
                     const url = m.file_url ?? m.external_url;
                     return (
-                      <div key={m.id} className="bg-white border border-gray-200 rounded-xl p-4 group hover:shadow-md transition-shadow relative">
-                        <div className="flex items-start gap-3">
-                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${meta?.bg ?? 'bg-gray-100'}`}>
-                            <Icon className={`w-5 h-5 ${meta?.color ?? 'text-gray-600'}`} />
-                          </div>
+                      <article key={m.id} className="group flex flex-wrap items-start gap-x-4 gap-y-2 py-4 first:pt-1">
+                        <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${meta?.color ?? 'text-orbit-muted'}`} aria-hidden="true" />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-900 truncate">{m.title}</p>
-                            <span className={`text-xs font-medium ${meta?.color ?? 'text-gray-500'}`}>{meta?.label ?? m.material_type}</span>
-                            {m.description && <p className="text-xs text-gray-500 mt-1 line-clamp-2">{m.description}</p>}
+                            <p className="truncate text-sm font-medium text-orbit-ink">{m.title}</p>
+                            <span className="text-xs text-orbit-muted">{meta?.label ?? m.material_type}</span>
+                            {m.description && <p className="mt-1 line-clamp-2 text-xs text-orbit-muted">{m.description}</p>}
                           </div>
-                        </div>
-                        <div className="flex items-center gap-1 mt-3 pt-3 border-t border-gray-100">
+                        <div className="ml-auto flex items-center gap-1">
                           {url && (
                             <a href={url} target="_blank" rel="noreferrer"
-                              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
+                              className="ui-link inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs">
                               <ExternalLink className="w-3.5 h-3.5" /> Open
                             </a>
                           )}
                           <button onClick={() => void materialHook.remove(m.id)}
-                            className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                            aria-label={`Delete ${m.title}`}
+                            className="grid h-8 w-8 place-items-center rounded-lg text-orbit-muted transition-colors hover:bg-orbit-clay-bg hover:text-orbit-clay-ink">
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      </div>
+                      </article>
                     );
                   })}
                 </div>
@@ -336,6 +360,7 @@ export function MaterialsManagerPage() {
             </div>
           </>
         )}
+      </section>
       </div>
 
       {/* Modals */}

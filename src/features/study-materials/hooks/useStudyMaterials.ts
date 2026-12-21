@@ -8,15 +8,19 @@ import type { StudyMaterial } from '../types/study-materials.types';
 export function useStudyMaterials(teacherId: string) {
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
   const load = useCallback(async (folderId: string) => {
     setCurrentFolderId(folderId);
     setLoading(true);
+    setError(false);
     try {
       const data = await fetchMaterials(folderId);
       setMaterials(data);
     } catch {
+      setError(true);
+      setMaterials([]);
       toast.error('Failed to load materials');
     } finally {
       setLoading(false);
@@ -56,5 +60,5 @@ export function useStudyMaterials(teacherId: string) {
     toast.success('Material deleted');
   };
 
-  return { materials, loading, currentFolderId, load, add, remove };
+  return { materials, loading, error, currentFolderId, load, add, remove };
 }

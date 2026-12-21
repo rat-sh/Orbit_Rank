@@ -98,12 +98,11 @@ export async function deleteMaterial(id: string): Promise<void> {
 
 // ── Student access ───────────────────────────────────────────────────────────
 
-export async function fetchStudentFolders(teacherIds: string[]): Promise<StudyFolder[]> {
-  if (!teacherIds.length) return [];
+export async function fetchStudentFolders(studentId: string): Promise<StudyFolder[]> {
+  if (!studentId) return [];
   const { data, error } = await supabase
     .from('study_folders')
     .select('*')
-    .in('teacher_id', teacherIds)
     .order('name');
   if (error) throw error;
   return data ?? [];

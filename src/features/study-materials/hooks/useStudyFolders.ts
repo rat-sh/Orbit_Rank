@@ -7,14 +7,18 @@ import type { StudyFolder } from '../types/study-materials.types';
 export function useStudyFolders(teacherId: string) {
   const [folders, setFolders] = useState<StudyFolder[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
     if (!teacherId) return;
     setLoading(true);
+    setError(false);
     try {
       const data = await fetchFolders(teacherId);
       setFolders(data);
-    } catch (err) {
+    } catch {
+      setError(true);
+      setFolders([]);
       toast.error('Failed to load folders');
     } finally {
       setLoading(false);
@@ -50,5 +54,5 @@ export function useStudyFolders(teacherId: string) {
         _count: flat.filter((x) => x.parent_id === f.id).length,
       }));
 
-  return { folders, loading, load, create, rename, remove, tree: buildTree(folders) };
+  return { folders, loading, error, load, create, rename, remove, tree: buildTree(folders) };
 }

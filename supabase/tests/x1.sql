@@ -11,6 +11,13 @@ values
   ('00000000-0000-0000-0000-000000000003', 'authenticated', 'authenticated', 'x1-no-profile@example.test', '', '{"role":"student","full_name":"X1 No Profile"}'::jsonb)
 on conflict (id) do nothing;
 
+insert into public.users (id, clerk_user_id, full_name, role, email)
+values
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'X1 Teacher', 'teacher', 'x1-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', 'X1 Student', 'student', 'x1-student@example.test'),
+  ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000003', 'X1 No Profile', 'student', 'x1-no-profile@example.test')
+on conflict (id) do nothing;
+
 -- Exercise the null-role guard: auth identity exists, but its public profile does not.
 delete from public.users where id = '00000000-0000-0000-0000-000000000003';
 

@@ -8,6 +8,12 @@ values
   ('00000000-0000-0000-0000-000000000902', 'authenticated', 'authenticated', 'x9-student@example.test', '', '{"role":"student"}'::jsonb)
 on conflict (id) do nothing;
 
+insert into public.users (id, clerk_user_id, full_name, role, email)
+values
+  ('00000000-0000-0000-0000-000000000901', '00000000-0000-0000-0000-000000000901', 'X9 Teacher', 'teacher', 'x9-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000902', '00000000-0000-0000-0000-000000000902', 'X9 Student', 'student', 'x9-student@example.test')
+on conflict (id) do nothing;
+
 insert into public.batches (id, teacher_id, name, join_code)
 values ('00000000-0000-0000-0000-000000000910', '00000000-0000-0000-0000-000000000901', 'X9 lifecycle batch', 'X9LIFE')
 on conflict (id) do nothing;

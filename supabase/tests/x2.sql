@@ -1,6 +1,6 @@
 begin;
 
-select plan(9);
+select plan(10);
 set local role postgres;
 
 insert into auth.users (id, aud, role, email, encrypted_password, raw_user_meta_data)
@@ -8,10 +8,10 @@ values
   ('00000000-0000-0000-0000-000000000101', 'authenticated', 'authenticated', 'x2-teacher@example.test', '', '{"role":"teacher","full_name":"X2 Teacher"}'::jsonb),
   ('00000000-0000-0000-0000-000000000102', 'authenticated', 'authenticated', 'x2-student@example.test', '', '{"role":"student","full_name":"X2 Student"}'::jsonb)
 on conflict (id) do nothing;
-insert into public.users (id, full_name, role, email)
+insert into public.users (id, clerk_user_id, full_name, role, email)
 values
-  ('00000000-0000-0000-0000-000000000101', 'X2 Teacher', 'teacher', 'x2-teacher@example.test'),
-  ('00000000-0000-0000-0000-000000000102', 'X2 Student', 'student', 'x2-student@example.test')
+  ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000101', 'X2 Teacher', 'teacher', 'x2-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000102', 'X2 Student', 'student', 'x2-student@example.test')
 on conflict (id) do nothing;
 insert into public.batches (id, teacher_id, name, join_code)
 values ('00000000-0000-0000-0000-000000000110', '00000000-0000-0000-0000-000000000101', 'X2 batch', 'X2BATCH')
@@ -65,8 +65,16 @@ set local role postgres;
 update public.exam_submissions set submitted_at = now()
 where id = '00000000-0000-0000-0000-000000000150'::uuid;
 set local role authenticated;
+select is_empty(
+  $$select * from public.student_answer_review_view where submission_id = '00000000-0000-0000-0000-000000000150'::uuid$$,
+  'submitted answers stay hidden until results are released'
+);
+set local role postgres;
+update public.exam_submissions set results_released_at = now()
+where id = '00000000-0000-0000-0000-000000000150'::uuid;
+set local role authenticated;
 select is((select count(*)::integer from public.student_answer_review_view where submission_id = '00000000-0000-0000-0000-000000000150'::uuid), 2,
-  'review reveals answer only after submission');
+  'review reveals answers only after results are released');
 select ok(exists (
   select 1 from public.student_answer_review_view
   where submission_id = '00000000-0000-0000-0000-000000000150'::uuid

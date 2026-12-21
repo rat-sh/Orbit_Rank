@@ -7,7 +7,7 @@ import { Sun, Moon } from 'lucide-react';
  * ThemeToggle
  *
  * Reads/writes the `data-theme` attribute on <html> and persists to localStorage.
- * Falls back to OS preference on first load.
+ * Defaults to the prototype's light theme, then honors the user's saved preference.
  */
 export function ThemeToggle() {
   const [dark, setDark] = useState(false);
@@ -15,8 +15,7 @@ export function ThemeToggle() {
   useEffect(() => {
     const task = window.setTimeout(() => {
       const saved = localStorage.getItem('theme');
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const isDark = saved ? saved === 'dark' : prefersDark;
+      const isDark = saved === 'dark';
 
       setDark(isDark);
       document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
@@ -36,11 +35,12 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="flex items-center gap-2 w-full px-4 py-2 rounded-lg text-sm transition-colors text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+      aria-pressed={dark}
+      className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-orbit-muted transition-colors hover:bg-orbit-bg hover:text-orbit-ink"
     >
       {dark
-        ? <Sun className="w-4 h-4 text-yellow-500 shrink-0" />
-        : <Moon className="w-4 h-4 text-indigo-400 shrink-0" />}
+        ? <Sun className="h-4 w-4 shrink-0 text-orbit-saf-ink" />
+        : <Moon className="h-4 w-4 shrink-0 text-orbit-pine" />}
       {dark ? 'Light Mode' : 'Dark Mode'}
     </button>
   );

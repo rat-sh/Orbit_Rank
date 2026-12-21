@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
@@ -8,26 +8,16 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export function Select({ label, error, options, placeholder, id, className = '', ...props }: SelectProps) {
-  const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+  const generatedId = useId();
+  const inputId = id ?? `select-${generatedId}`;
   return (
-    <div className="space-y-1.5">
-      {label && (
-        <label htmlFor={inputId} className="block text-sm font-medium text-gray-700">
-          {label}
-        </label>
-      )}
-      <select
-        id={inputId}
-        {...props}
-        className={`w-full px-3 py-2.5 border rounded-lg text-sm bg-white text-gray-900
-          focus:outline-none focus:ring-2 transition-colors
-          ${error ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-indigo-500'}
-          ${className}`}
-      >
+    <div className="ui-field">
+      {label && <label htmlFor={inputId} className="ui-field__label">{label}{props.required && <span className="ml-1 text-orbit-clay-ink">*</span>}</label>}
+      <select id={inputId} {...props} aria-invalid={error ? true : props['aria-invalid']} aria-describedby={error ? `${inputId}-error` : props['aria-describedby']} className={`ui-select ${className}`}>
         {placeholder && <option value="">{placeholder}</option>}
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p id={`${inputId}-error`} className="ui-field__error">{error}</p>}
     </div>
   );
 }

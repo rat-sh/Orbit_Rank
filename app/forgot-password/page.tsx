@@ -1,11 +1,16 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { ForgotPasswordForm } from '@/features/auth/components/ForgotPasswordForm';
 
 export const metadata: Metadata = {
-  title: 'Forgot Password — X-Pert',
-  description: 'Reset your X-Pert account password via email.',
+  title: 'Forgot Password — Orbit',
+  description: 'Reset your Orbit account password via email.',
 };
 
 export default function ForgotPasswordPage() {
-  return <ForgotPasswordForm />;
+  return (
+    <Suspense fallback={<div className="grid min-h-screen place-items-center bg-orbit-bg"><div className="h-8 w-8 animate-spin rounded-full border-4 border-orbit-pine border-t-transparent" /></div>}>
+      <ForgotPasswordForm />
+    </Suspense>
+  );
 }

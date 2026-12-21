@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
+import { auth } from '@clerk/nextjs/server';
 import { TeacherProfilePage } from '@/features/teacher-profile/components/TeacherProfilePage';
 
 export const metadata: Metadata = {
-  title: 'Profile — X-Pert Teacher',
-  description: 'Manage your teacher account details.',
+  title: 'Profile — Orbit Teacher',
+  description: 'Manage your teacher profile and notification preferences.',
 };
 
-export default function TeacherProfileRoute() {
+export default async function TeacherProfileRoute() {
+  await auth.protect();
   return <TeacherProfilePage />;
 }

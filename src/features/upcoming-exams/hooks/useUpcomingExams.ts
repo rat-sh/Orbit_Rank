@@ -7,12 +7,23 @@ export function useUpcomingExams() {
   const { user } = useAuth();
   const [exams, setExams] = useState<Awaited<ReturnType<typeof fetchUpcomingExams>>>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
-    if (!user) return;
     setLoading(true);
-    setExams(await fetchUpcomingExams(user.id));
-    setLoading(false);
+    setError(false);
+    if (!user) {
+      setExams([]);
+      setLoading(false);
+      return;
+    }
+    try {
+      setExams(await fetchUpcomingExams(user.id));
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
   }, [user]);
 
   useEffect(() => {
@@ -20,5 +31,5 @@ export function useUpcomingExams() {
     return () => window.clearTimeout(task);
   }, [load]);
 
-  return { exams, loading, refresh: load };
+  return { exams, loading, error, refresh: load };
 }

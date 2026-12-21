@@ -46,7 +46,7 @@ export function Modal({ isOpen, onClose, title, children, width = 'max-w-lg', hi
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -56,16 +56,16 @@ export function Modal({ isOpen, onClose, title, children, width = 'max-w-lg', hi
     >
       <div
         ref={dialogRef}
-        className={`relative w-full ${width} max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl`}
+        className={`ui-card ui-card--dialog relative w-full ${width} max-h-[90vh] overflow-y-auto`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
-          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+        <div className="flex items-center justify-between border-b border-orbit-line px-6 py-4">
+          <h2 className="text-base font-semibold text-orbit-ink">{title}</h2>
           {!hideClose && (
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+              className="grid h-8 w-8 place-items-center rounded-lg text-orbit-muted transition-colors hover:bg-orbit-bg hover:text-orbit-ink"
               aria-label="Close modal"
             >
               <X className="h-4 w-4" />
@@ -74,7 +74,7 @@ export function Modal({ isOpen, onClose, title, children, width = 'max-w-lg', hi
         </div>
 
         {/* Body */}
-        <div className="px-6 py-5">{children}</div>
+        <div className="px-6 py-5 text-orbit-ink">{children}</div>
       </div>
     </div>
   );

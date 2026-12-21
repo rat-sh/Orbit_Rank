@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -7,25 +7,14 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export function Input({ label, error, hint, id, className = '', ...props }: InputProps) {
-  const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+  const generatedId = useId();
+  const inputId = id ?? `field-${generatedId}`;
   return (
-    <div className="space-y-1.5">
-      {label && (
-        <label htmlFor={inputId} className="block text-sm font-medium text-gray-700">
-          {label}
-          {props.required && <span className="text-red-500 ml-0.5">*</span>}
-        </label>
-      )}
-      <input
-        id={inputId}
-        {...props}
-        className={`w-full px-3 py-2.5 border rounded-lg text-sm text-gray-900 bg-white
-          placeholder:text-gray-400 focus:outline-none focus:ring-2 transition-colors
-          ${error ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-indigo-500'}
-          ${className}`}
-      />
-      {hint && !error && <p className="text-xs text-gray-500">{hint}</p>}
-      {error && <p className="text-xs text-red-600">{error}</p>}
+    <div className="ui-field">
+      {label && <label htmlFor={inputId} className="ui-field__label">{label}{props.required && <span className="ml-1 text-orbit-clay-ink">*</span>}</label>}
+      <input id={inputId} {...props} aria-invalid={error ? true : props['aria-invalid']} aria-describedby={error ? `${inputId}-error` : hint ? `${inputId}-hint` : props['aria-describedby']} className={`ui-input ${className}`} />
+      {hint && !error && <p id={`${inputId}-hint`} className="ui-field__hint">{hint}</p>}
+      {error && <p id={`${inputId}-error`} className="ui-field__error">{error}</p>}
     </div>
   );
 }

@@ -2,7 +2,6 @@
 import { useRef, useState } from 'react';
 import { FileUp, LoaderCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '@/shared/services/supabase-client';
 
 export type ExtractedQuestion = {
   question_text: string;
@@ -24,12 +23,10 @@ export function QuestionExtractionUpload({ onExtracted }: { onExtracted: (questi
   const extract = async (file: File) => {
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
       const form = new FormData();
       form.append('file', file);
       const response = await fetch('/api/questions/extract', {
         method: 'POST',
-        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
         body: form,
       });
       const result = await response.json() as { questions?: ExtractedQuestion[]; error?: string; partial?: boolean };
@@ -51,7 +48,7 @@ export function QuestionExtractionUpload({ onExtracted }: { onExtracted: (questi
       <div>
         <p className="text-sm font-medium text-gray-900">Import questions with AI</p>
         <p className="text-xs text-gray-500 mt-1">
-          Upload a PDF, image, or Word document. Extracted questions stay editable until you save.
+          Upload a PDF, image, or Word document. AI drafts stay editable until you save.
         </p>
       </div>
       <button
@@ -65,7 +62,7 @@ export function QuestionExtractionUpload({ onExtracted }: { onExtracted: (questi
       </button>
       <input
         ref={input} type="file" className="hidden"
-        accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.doc,.docx"
+        accept="application/pdf,image/jpeg,image/png,image/webp,.docx"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void extract(f); e.currentTarget.value = ''; }}
       />
     </div>

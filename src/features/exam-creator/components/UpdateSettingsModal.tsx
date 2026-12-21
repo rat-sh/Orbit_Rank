@@ -33,94 +33,98 @@ export function UpdateSettingsModal({
   const [saving, setSaving] = useState(false);
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
-          <h3 className="font-semibold text-gray-900">Update Exam Settings</h3>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg"><X className="w-5 h-5 text-gray-500" /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="presentation">
+      <section className="ui-card--dialog w-full max-w-lg max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="update-test-title">
+        <div className="sticky top-0 flex items-center justify-between border-b border-orbit-line bg-orbit-surface px-6 py-4">
+          <h2 id="update-test-title" className="font-display text-lg font-semibold text-orbit-ink">Update test settings</h2>
+          <button onClick={onClose} aria-label="Close settings" className="grid h-9 w-9 place-items-center rounded-lg text-orbit-muted transition-colors hover:bg-orbit-bg"><X className="h-5 w-5" /></button>
         </div>
         <div className="p-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Title</label>
+            <label htmlFor="update-exam-title" className="ui-field__label mb-1.5 block">Title</label>
             <input value={form.title} onChange={(e) => setForm(p => ({ ...p, title: e.target.value }))}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              id="update-exam-title" className="ui-input w-full" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Subject</label>
+            <label htmlFor="update-exam-subject" className="ui-field__label mb-1.5 block">Subject</label>
             <input value={form.subject} onChange={(e) => setForm(p => ({ ...p, subject: e.target.value }))}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              id="update-exam-subject" className="ui-input w-full" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Batches</label>
+            <label className="ui-field__label mb-1.5 block">Batches</label>
             <BatchSelector batches={batches} selected={form.batch_ids} onChange={(ids) => setForm(p => ({ ...p, batch_ids: ids }))} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Duration (min)</label>
+              <label htmlFor="update-exam-duration" className="ui-field__label mb-1.5 block">Duration (min)</label>
               <input type="number" min={5} max={300} value={form.duration_minutes}
+                id="update-exam-duration"
                 onChange={(e) => setForm(p => ({ ...p, duration_minutes: parseInt(e.target.value) || 60 }))}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                className="ui-input w-full" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Date</label>
+              <label htmlFor="update-exam-date" className="ui-field__label mb-1.5 block">Date</label>
               <input type="date" value={form.scheduled_date}
+                id="update-exam-date"
                 onChange={(e) => setForm(p => ({ ...p, scheduled_date: e.target.value }))}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                className="ui-input w-full" />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Time</label>
+            <label htmlFor="update-exam-time" className="ui-field__label mb-1.5 block">Time</label>
             <input type="time" value={form.scheduled_time}
+              id="update-exam-time"
               onChange={(e) => setForm(p => ({ ...p, scheduled_time: e.target.value }))}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              className="ui-input w-full" />
           </div>
-          <div className="space-y-3 pt-1">
+          <div className="space-y-3 border-t border-orbit-line pt-3">
             {[
               { key: 'allow_pyq', label: 'Allow PYQ Practice', desc: 'Students can practice in PYQ section' },
               { key: 'no_reverse_back', label: 'No Reverse Back', desc: 'Students cannot return to previous questions' },
             ].map(({ key, label, desc }) => (
-              <label key={key} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
+              <div key={key} className="flex items-center justify-between gap-4 border-b border-orbit-line py-3">
                 <div>
-                  <p className="text-sm font-medium text-gray-900">{label}</p>
-                  <p className="text-xs text-gray-500">{desc}</p>
+                  <p className="text-sm font-medium text-orbit-ink">{label}</p>
+                  <p className="text-xs text-orbit-muted">{desc}</p>
                 </div>
-                <button type="button" onClick={() => setForm(p => ({ ...p, [key]: !(p as Record<string, unknown>)[key] }))}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${(form as Record<string, unknown>)[key] ? 'bg-indigo-600' : 'bg-gray-300'}`}>
+                <button type="button" role="switch" aria-checked={Boolean((form as Record<string, unknown>)[key])} aria-label={label} onClick={() => setForm(p => ({ ...p, [key]: !(p as Record<string, unknown>)[key] }))}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${(form as Record<string, unknown>)[key] ? 'bg-orbit-pine' : 'bg-orbit-line'}`}>
                   <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${(form as Record<string, unknown>)[key] ? 'translate-x-6' : 'translate-x-1'}`} />
                 </button>
-              </label>
-            ))}
-            <label className="flex items-center justify-between p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-              <div>
-                <p className="text-sm font-medium text-gray-900">Per Question Timer</p>
-                <p className="text-xs text-gray-500">Auto-advance on timeout</p>
               </div>
-              <button type="button" onClick={() => setForm(p => ({ ...p, per_question_time_enabled: !p.per_question_time_enabled }))}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${form.per_question_time_enabled ? 'bg-indigo-600' : 'bg-gray-300'}`}>
+            ))}
+            <div className="flex items-center justify-between gap-4 border-b border-orbit-line py-3">
+              <div>
+                <p className="text-sm font-medium text-orbit-ink">Per-question timer</p>
+                <p className="text-xs text-orbit-muted">Auto-advance on timeout.</p>
+              </div>
+              <button type="button" role="switch" aria-checked={form.per_question_time_enabled} aria-label="Enable a timer for each question" onClick={() => setForm(p => ({ ...p, per_question_time_enabled: !p.per_question_time_enabled }))}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${form.per_question_time_enabled ? 'bg-orbit-pine' : 'bg-orbit-line'}`}>
                 <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${form.per_question_time_enabled ? 'translate-x-6' : 'translate-x-1'}`} />
               </button>
-            </label>
+            </div>
             {form.per_question_time_enabled && (
-              <div className="flex items-center gap-3 px-3 py-2.5 bg-indigo-50 border border-indigo-200 rounded-lg">
-                <label className="text-sm text-gray-700 whitespace-nowrap font-medium">Seconds per question:</label>
+              <div className="flex items-center gap-3 border-l-2 border-orbit-sage py-2.5 pl-3">
+                <label htmlFor="update-exam-seconds" className="whitespace-nowrap text-sm font-medium text-orbit-ink">Seconds per question:</label>
                 <input type="number" min={10} max={600} value={form.per_question_time_seconds}
+                  id="update-exam-seconds"
                   onChange={(e) => setForm(p => ({ ...p, per_question_time_seconds: parseInt(e.target.value) || 60 }))}
-                  className="w-24 px-2 py-1.5 border border-indigo-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                  className="ui-input w-24 px-2 py-1.5 text-sm font-semibold" />
               </div>
             )}
           </div>
         </div>
-        <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
+        <div className="flex justify-end gap-2 border-t border-orbit-line px-6 py-4">
+          <button onClick={onClose} className="ui-btn ui-btn--secondary ui-btn--sm">Cancel</button>
           <button
             disabled={saving}
             onClick={async () => { setSaving(true); await onSave(form as unknown as Partial<ExamDetails>); setSaving(false); }}
-            className="px-5 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+            className="ui-btn ui-btn--primary ui-btn--sm disabled:cursor-not-allowed"
           >
             {saving ? 'Saving…' : 'Save Changes'}
           </button>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

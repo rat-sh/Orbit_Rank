@@ -32,48 +32,48 @@ export function ExamPreviewModal({ exam, onClose }: ExamPreviewModalProps) {
   }, [exam.id]);
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="presentation">
+      <section className="ui-card--dialog w-full max-w-2xl max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="exam-preview-title">
+        <div className="sticky top-0 flex items-center justify-between border-b border-orbit-line bg-orbit-surface px-6 py-4">
           <div>
-            <h3 className="font-semibold text-gray-900">{exam.title}</h3>
-            <p className="text-xs text-gray-500 mt-0.5">Student Preview · {exam.duration_minutes} min · {exam.total_marks} marks</p>
+            <h2 id="exam-preview-title" className="font-display text-lg font-semibold text-orbit-ink">{exam.title}</h2>
+            <p className="mt-0.5 text-xs text-orbit-muted">Student preview · {exam.duration_minutes} min · {exam.total_marks} marks</p>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg">
-            <X className="w-5 h-5 text-gray-500" />
+          <button onClick={onClose} aria-label="Close exam preview" className="grid h-9 w-9 place-items-center rounded-lg text-orbit-muted transition-colors hover:bg-orbit-bg">
+            <X className="h-5 w-5" />
           </button>
         </div>
 
         {loading ? (
           <div className="flex justify-center py-12">
-            <div className="w-7 h-7 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-orbit-pine border-t-transparent" role="status" aria-label="Loading questions" />
           </div>
         ) : (
-          <div className="p-6 space-y-5">
-            {questions.length === 0 && <p className="text-center text-gray-500 py-8">No questions added yet.</p>}
+          <div className="space-y-5 px-6 py-5">
+            {questions.length === 0 && <p className="py-8 text-center text-orbit-muted">No questions added yet.</p>}
             {questions.map((q, i) => (
-              <div key={q.id} className="border border-gray-200 rounded-xl p-5">
-                <div className="flex items-start gap-3 mb-3">
-                  <span className="shrink-0 text-xs font-bold bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-lg">Q{i + 1}</span>
+              <article key={q.id} className="border-b border-orbit-line pb-5 last:border-b-0 last:pb-0">
+                <div className="mb-3 flex items-start gap-3">
+                  <span className="shrink-0 font-mono text-xs font-semibold text-orbit-pine">{String(i + 1).padStart(2, '0')}</span>
                   <div className="flex-1">
-                    <p className="text-sm text-gray-900 font-medium">{q.question_text}</p>
-                    {q.question_image && <img src={q.question_image} alt="" className="mt-2 max-h-48 rounded-lg object-contain border border-gray-100" />}
+                    <p className="text-sm font-medium text-orbit-ink">{q.question_text}</p>
+                    {q.question_image && <img src={q.question_image} alt="" className="mt-2 max-h-48 rounded-lg object-contain" />}
                   </div>
-                  <div className="text-xs text-gray-400 shrink-0 text-right">
-                    <span className="text-green-600 font-semibold">+{q.positive_marks ?? q.marks}</span>
+                  <div className="shrink-0 text-right text-xs text-orbit-muted">
+                    <span className="font-semibold text-orbit-sage-ink">+{q.positive_marks ?? q.marks}</span>
                     {(q.negative_marks ?? 0) > 0 && <span className="text-red-500 font-semibold ml-1">−{q.negative_marks}</span>}
                   </div>
                 </div>
                 {q.question_type === 'mcq' && q.options && (
-                  <div className="space-y-2 mt-3">
+                  <div className="mt-3 divide-y divide-orbit-line">
                     {q.options.map((opt, j) => {
                       const imgUrl = q.option_images?.[j];
                       return (
-                        <div key={j} className="flex items-center gap-3 px-3 py-2.5 border border-gray-200 rounded-lg bg-gray-50">
-                          <div className="w-5 h-5 rounded-full border-2 border-gray-300 shrink-0" />
+                        <div key={j} className="flex items-center gap-3 py-2.5">
+                          <div className="h-4 w-4 shrink-0 rounded-full border border-orbit-muted" />
                           {imgUrl
                             ? <img src={imgUrl} alt={`opt ${j + 1}`} className="h-14 rounded object-contain" />
-                            : <span className="text-sm text-gray-700">{opt || <span className="text-gray-400 italic">Empty option</span>}</span>
+                            : <span className="text-sm text-orbit-ink">{opt || <span className="italic text-orbit-muted">Empty option</span>}</span>
                           }
                         </div>
                       );
@@ -81,25 +81,25 @@ export function ExamPreviewModal({ exam, onClose }: ExamPreviewModalProps) {
                   </div>
                 )}
                 {q.question_type === 'true_false' && (
-                  <div className="flex gap-3 mt-3">
+                  <div className="mt-3 flex gap-6">
                     {['True', 'False'].map((o) => (
-                      <div key={o} className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-lg bg-gray-50">
-                        <div className="w-4 h-4 rounded-full border-2 border-gray-300" />
-                        <span className="text-sm text-gray-700">{o}</span>
+                      <div key={o} className="flex items-center gap-2">
+                        <div className="h-4 w-4 rounded-full border border-orbit-muted" />
+                        <span className="text-sm text-orbit-ink">{o}</span>
                       </div>
                     ))}
                   </div>
                 )}
                 {(q.question_type === 'numerical' || q.question_type === 'theoretical') && (
-                  <div className="mt-3 px-3 py-3 border border-dashed border-gray-300 rounded-lg bg-gray-50 text-sm text-gray-400 italic">
+                  <div className="mt-3 border-b border-orbit-line py-3 text-sm italic text-orbit-muted">
                     {q.question_type === 'numerical' ? 'Student enters a number here…' : 'Student writes their answer here…'}
                   </div>
                 )}
-              </div>
+              </article>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

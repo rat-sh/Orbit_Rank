@@ -25,11 +25,28 @@ export async function fetchTeacherExams(userId: string): Promise<ExamRow[]> {
 
   return Promise.all(
     data.map(async (exam) => {
-      const [{ count: qCount }, { count: aCount }] = await Promise.all([
+      const [questionsResult, attemptsResult, submittedResult] = await Promise.all([
         supabase.from('questions').select('*', { count: 'exact', head: true }).eq('exam_id', exam.id),
-        supabase.from('exam_submissions').select('*', { count: 'exact', head: true }).eq('exam_id', exam.id),
+        supabase.from('exam_submissions').select('id', { count: 'exact', head: true }).eq('exam_id', exam.id),
+        supabase.from('exam_submissions').select('id', { count: 'exact', head: true }).eq('exam_id', exam.id).not('submitted_at', 'is', null),
       ]);
-      return { ...exam, questionCount: qCount ?? 0, hasAttempts: (aCount ?? 0) > 0 };
+
+      const countError = questionsResult.error ?? attemptsResult.error ?? submittedResult.error;
+      if (countError) throw countError;
+
+      const qCount = questionsResult.count;
+      const aCount = attemptsResult.count;
+      const submittedCount = submittedResult.count;
+      if (qCount === null || aCount === null || submittedCount === null) {
+        throw new Error('Test activity counts are unavailable.');
+      }
+
+      return {
+        ...exam,
+        questionCount: qCount,
+        hasAttempts: aCount > 0,
+        submissionCount: submittedCount,
+      };
     })
   );
 }
@@ -118,6 +135,7 @@ export async function saveAllQuestions(
   const { data, error } = await supabase.rpc('save_exam_paper', {
     p_exam: examPayload,
     p_questions: questionPayloads,
+    p_manual_grading_required: details.manual_grading_required,
   });
   if (error || !data) throw error ?? new Error('Failed to save exam paper');
   return data;

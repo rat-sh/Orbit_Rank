@@ -26,22 +26,23 @@ export function BatchSelector({ batches, selected, onChange }: BatchSelectorProp
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-3 py-2.5 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 hover:border-gray-400 transition-colors"
+        aria-expanded={open}
+        className="ui-input flex cursor-pointer items-center justify-between text-left"
       >
         <span className="flex-1 text-left truncate">
           {selectedBatches.length === 0
             ? <span className="text-gray-400">Select batches…</span>
             : selectedBatches.map((b) => b.name).join(', ')}
         </span>
-        <ChevronDown className={`w-4 h-4 text-gray-400 ml-2 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`ml-2 h-4 w-4 shrink-0 text-orbit-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {selectedBatches.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mt-2">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {selectedBatches.map((b) => (
-            <span key={b.id} className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-100 text-indigo-700 text-xs rounded-full font-medium">
+            <span key={b.id} className="ui-pill ui-pill--pine">
               {b.name}
-              <button type="button" onClick={() => toggle(b.id)} className="hover:text-indigo-900">
+              <button type="button" aria-label={`Remove ${b.name}`} onClick={() => toggle(b.id)} className="ml-0.5 rounded-full hover:text-orbit-ink">
                 <X className="w-3 h-3" />
               </button>
             </span>
@@ -50,22 +51,22 @@ export function BatchSelector({ batches, selected, onChange }: BatchSelectorProp
       )}
 
       {open && (
-        <div className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg py-1 max-h-48 overflow-y-auto">
+        <div className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-orbit-line bg-orbit-surface py-1 shadow-[var(--orbit-shadow-menu)]">
           {batches.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-gray-500">
-              No batches. <a href="/teacher/batches" className="underline text-indigo-600">Create one first.</a>
+            <p className="px-3 py-2 text-xs text-orbit-muted">
+              No batches. <a href="/teacher/batches" className="ui-link underline">Create one first.</a>
             </p>
           ) : (
             batches.map((b) => (
-              <label key={b.id} className="flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 cursor-pointer">
+              <label key={b.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 transition-colors hover:bg-orbit-bg">
                 <input
                   type="checkbox"
                   checked={selected.includes(b.id)}
                   onChange={() => toggle(b.id)}
-                  className="w-4 h-4 rounded text-indigo-600 border-gray-300 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-orbit-line accent-orbit-pine focus-visible:ring-2 focus-visible:ring-orbit-pine"
                 />
-                <span className="text-sm text-gray-900">{b.name}</span>
-                {b.subject && <span className="text-xs text-gray-400 ml-auto">{b.subject}</span>}
+                <span className="text-sm text-orbit-ink">{b.name}</span>
+                {b.subject && <span className="ml-auto text-xs text-orbit-muted">{b.subject}</span>}
               </label>
             ))
           )}

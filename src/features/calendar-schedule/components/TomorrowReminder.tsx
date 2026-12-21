@@ -1,4 +1,4 @@
-import { Calendar as CalendarIcon, Clock, BookOpen, FileText, Pencil, Trash2 } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, BookOpen, Pencil, Trash2 } from 'lucide-react';
 import { Schedule } from '../types/calendar.types';
 import { formatTime, toLocalDateString } from '@/shared/utils/date.utils';
 
@@ -17,51 +17,48 @@ export function TomorrowReminder({
   onEdit,
   onDelete,
 }: TomorrowReminderProps) {
-  const tomorrowClasses = tomorrowSchedules.filter((s) => s.type === 'class');
-  const tomorrowExams = tomorrowSchedules.filter((s) => s.type === 'exam');
+  const tomorrowClasses = tomorrowSchedules;
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      <div className="px-4 sm:px-6 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 flex items-center gap-2">
-        <CalendarIcon className="w-5 h-5 text-white" />
-        <h3 className="text-white font-semibold">Tomorrow&apos;s Tasks &amp; Classes</h3>
-        <span className="ml-auto text-blue-100 text-sm">
+    <section className="space-y-4">
+      <div className="flex items-center gap-2 border-b border-orbit-line pb-3">
+        <CalendarIcon className="h-4 w-4 text-orbit-pine" />
+        <h2 className="font-display text-lg font-semibold text-orbit-ink">Tomorrow</h2>
+        <span className="ml-auto text-sm text-orbit-muted">
           {toLocalDateString(tomorrow)}
         </span>
       </div>
 
       {loading ? (
-        <div className="p-6 text-center text-gray-400 text-sm">Loading…</div>
+        <div className="py-6 text-sm text-orbit-muted" role="status">Loading…</div>
       ) : tomorrowSchedules.length === 0 ? (
-        <div className="p-6 text-center text-gray-500">
-          <Clock className="w-10 h-10 text-gray-300 mx-auto mb-2" />
+        <div className="py-6 text-sm text-orbit-muted">
+          <Clock className="mb-2 h-5 w-5 text-orbit-muted" />
           <p>No classes or tasks scheduled for tomorrow</p>
         </div>
       ) : (
-        <div className="p-4 sm:p-6 space-y-4">
+        <div className="space-y-5">
           {tomorrowClasses.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <BookOpen className="w-4 h-4 text-blue-600" />
-                <p className="text-gray-700 text-sm font-medium">Tomorrow&apos;s Classes</p>
+                <BookOpen className="h-4 w-4 text-orbit-pine" />
+                <p className="text-sm font-medium text-orbit-ink">Classes</p>
               </div>
-              <div className="space-y-2">
+              <div className="divide-y divide-orbit-line">
                 {tomorrowClasses.map((cls) => (
-                  <div key={cls.id} className="flex items-center gap-3 p-3 bg-blue-50 border border-blue-200 rounded-lg group">
-                    <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center shrink-0">
-                      <Clock className="w-5 h-5 text-blue-600" />
-                    </div>
+                  <div key={cls.id} className="group flex items-center gap-3 py-3">
+                    <Clock aria-hidden="true" className="h-4 w-4 shrink-0 text-orbit-muted" />
                     <div className="flex-1 min-w-0">
-                      <p className="text-gray-900 font-medium truncate">{cls.subject}</p>
-                      <p className="text-gray-600 text-sm truncate">{cls.batch_name}</p>
+                      <p className="truncate text-sm font-medium text-orbit-ink">{cls.subject}</p>
+                      <p className="truncate text-sm text-orbit-muted">{cls.batch_name}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-blue-700 text-sm">{formatTime(cls.start_time)}</p>
-                      <p className="text-gray-500 text-xs">{cls.duration}</p>
+                      <p className="text-sm text-orbit-pine">{formatTime(cls.start_time)}</p>
+                      <p className="text-xs text-orbit-muted">{cls.duration}</p>
                     </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                      <button onClick={() => onEdit(cls)} className="p-1 hover:bg-blue-200 rounded text-blue-700" title="Edit"><Pencil className="w-4 h-4" /></button>
-                      <button onClick={() => onDelete(cls.id)} className="p-1 hover:bg-red-100 rounded text-red-500" title="Delete"><Trash2 className="w-4 h-4" /></button>
+                    <div className="flex shrink-0 gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                      <button aria-label={`Edit ${cls.subject}`} onClick={() => onEdit(cls)} className="ui-icon-button" title="Edit"><Pencil className="w-4 h-4" /></button>
+                      <button aria-label={`Delete ${cls.subject}`} onClick={() => onDelete(cls.id)} className="ui-icon-button text-orbit-clay-ink" title="Delete"><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </div>
                 ))}
@@ -69,37 +66,8 @@ export function TomorrowReminder({
             </div>
           )}
 
-          {tomorrowExams.length > 0 && (
-            <div>
-              <div className="flex items-center gap-2 mb-3">
-                <FileText className="w-4 h-4 text-purple-600" />
-                <p className="text-gray-700 text-sm font-medium">Tomorrow&apos;s Exams</p>
-              </div>
-              <div className="space-y-2">
-                {tomorrowExams.map((exam) => (
-                  <div key={exam.id} className="flex items-center gap-3 p-3 bg-purple-50 border border-purple-200 rounded-lg group">
-                    <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center shrink-0">
-                      <FileText className="w-5 h-5 text-purple-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-gray-900 font-medium truncate">{exam.subject}</p>
-                      <p className="text-gray-600 text-sm truncate">{exam.batch_name}</p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-purple-700 text-sm">{formatTime(exam.start_time)}</p>
-                      <p className="text-gray-500 text-xs">{exam.duration}</p>
-                    </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                      <button onClick={() => onEdit(exam)} className="p-1 hover:bg-purple-200 rounded text-purple-700" title="Edit"><Pencil className="w-4 h-4" /></button>
-                      <button onClick={() => onDelete(exam.id)} className="p-1 hover:bg-red-100 rounded text-red-500" title="Delete"><Trash2 className="w-4 h-4" /></button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
-    </div>
+    </section>
   );
 }

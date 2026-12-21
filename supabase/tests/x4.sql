@@ -41,9 +41,10 @@ select throws_ok(
   '42501'::char(5), null::text,
   'student cannot directly insert an enrollment'
 );
-select is_empty(
+select throws_ok(
   $$select email from public.users where id = '00000000-0000-0000-0000-000000000203'::uuid$$,
-  'student cannot select unrelated student email'
+  '42501'::char(5), null::text,
+  'student cannot select private profile email'
 );
 select is((select phone from public.get_my_user_profile()), '1234567890'::text,
   'own profile RPC returns own sensitive phone value');

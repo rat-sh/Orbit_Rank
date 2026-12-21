@@ -33,7 +33,8 @@ select is((select count(*)::integer from public.questions where exam_id = '00000
 
 select throws_ok(
   $$select public.save_exam_paper('{"id":"00000000-0000-0000-0000-000000000711","teacher_id":"00000000-0000-0000-0000-000000000701","batch_id":"00000000-0000-0000-0000-000000000710","batch_ids":["00000000-0000-0000-0000-000000000710"],"title":"must rollback","duration_minutes":45}'::jsonb,'[{"question_text":"Bad type","question_type":"unknown","positive_marks":1}]'::jsonb)$$,
-  '23514'::char(5), null::text, 'invalid question rolls back complete exam save'
+  'P0001'::char(5), 'One or more questions have invalid content or scoring'::text,
+  'invalid question rolls back complete exam save'
 );
 select is((select title from public.exams where id = '00000000-0000-0000-0000-000000000711'), 'X7 saved'::text, 'failed save leaves previous exam unchanged');
 

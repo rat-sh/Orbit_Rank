@@ -55,28 +55,28 @@ select lives_ok(
   $$select public.save_exam_answers('00000000-0000-0000-0000-000000000350'::uuid, '[{"question_id":"00000000-0000-0000-0000-000000000340","student_answer":"A"}]'::jsonb)$$,
   'student can save own in-progress answer'
 );
-select throws_ok(
-  $$select student_answer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid$$,
-  '42501'::char(5), null::text,
-  'student cannot read raw submission answer rows'
-);
-set local role postgres;
 select is(
   (select student_answer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid and question_id = '00000000-0000-0000-0000-000000000340'::uuid),
   'A'::text,
-  'save RPC persists the answer'
+  'saved answer is readable to its owner'
 );
+select throws_ok(
+  $$select is_correct from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid$$,
+  '42501'::char(5), null::text,
+  'student cannot read grading fields during an attempt'
+);
+set local role postgres;
 select is(
   (select count(*)::integer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid and question_id = '00000000-0000-0000-0000-000000000340'::uuid and is_correct is null and marks_awarded = 0),
   1,
   'autosave clears stale grading state'
 );
+set local role authenticated;
 select is(
   (select count(*)::integer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid and question_id = '00000000-0000-0000-0000-000000000341'::uuid),
   0,
   'question from another exam is ignored'
 );
-set local role authenticated;
 select throws_ok(
   $$select public.save_exam_answers('00000000-0000-0000-0000-000000000351'::uuid, '[]'::jsonb)$$,
   'P0001'::char(5), 'Submission not found or unauthorized'::text,

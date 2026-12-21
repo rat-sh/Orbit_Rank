@@ -28,12 +28,12 @@ set local role authenticated;
 
 select throws_ok(
   $$update public.users set role = 'teacher' where id = auth.uid()$$,
-  'P0001'::char(5), 'Role cannot be changed'::text,
+  '42501'::char(5), null::text,
   'student cannot change own role'
 );
 select throws_ok(
   $$update public.users set pin_hash = 'tampered' where id = auth.uid()$$,
-  'P0001'::char(5), 'PIN hash cannot be changed directly'::text,
+  '42501'::char(5), null::text,
   'student cannot change own PIN hash'
 );
 select throws_ok(

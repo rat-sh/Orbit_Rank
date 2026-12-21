@@ -41,6 +41,9 @@ set local role postgres;
 insert into auth.users (id, aud, role, email, encrypted_password, raw_user_meta_data)
 values ('00000000-0000-0000-0000-000000000714', 'authenticated', 'authenticated', 'x7-student@example.test', '', '{"role":"student"}'::jsonb)
 on conflict (id) do nothing;
+insert into public.users (id, clerk_user_id, full_name, role, email)
+values ('00000000-0000-0000-0000-000000000714', '00000000-0000-0000-0000-000000000714', 'X7 Student', 'student', 'x7-student@example.test')
+on conflict (id) do nothing;
 insert into public.exam_submissions (id, exam_id, student_id, server_end_time, total_score)
 values ('00000000-0000-0000-0000-000000000715', '00000000-0000-0000-0000-000000000711', '00000000-0000-0000-0000-000000000714', now() + interval '30 minutes', 0)
 on conflict (id) do nothing;

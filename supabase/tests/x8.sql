@@ -22,11 +22,11 @@ insert into public.batches (id, teacher_id, name, join_code)
 values ('00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 batch', 'X8BATCH')
 on conflict (id) do nothing;
 
-insert into public.exams (id, batch_id, teacher_id, title, duration_minutes, total_marks, is_published, status)
+insert into public.exams (id, batch_id, teacher_id, title, duration_minutes, total_marks, negative_marking, is_published, status)
 values
-  ('00000000-0000-0000-0000-000000000811', '00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 negative score', 60, 8, true, 'active'),
-  ('00000000-0000-0000-0000-000000000812', '00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 zero negative score', 60, 8, true, 'active'),
-  ('00000000-0000-0000-0000-000000000813', '00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 blank score', 60, 8, true, 'active')
+  ('00000000-0000-0000-0000-000000000811', '00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 negative score', 60, 8, true, true, 'active'),
+  ('00000000-0000-0000-0000-000000000812', '00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 zero negative score', 60, 8, false, true, 'active'),
+  ('00000000-0000-0000-0000-000000000813', '00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 blank score', 60, 8, false, true, 'active')
 on conflict (id) do nothing;
 
 insert into public.questions (id, exam_id, question_text, correct_answer, positive_marks, negative_marks, order_index)

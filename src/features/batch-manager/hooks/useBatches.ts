@@ -10,12 +10,23 @@ export function useBatches() {
   const { user } = useAuth();
   const [batches, setBatches] = useState<Awaited<ReturnType<typeof fetchBatches>>>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
-    if (!user) return;
     setLoading(true);
-    setBatches(await fetchBatches(user.id));
-    setLoading(false);
+    setError(false);
+    if (!user) {
+      setBatches([]);
+      setLoading(false);
+      return;
+    }
+    try {
+      setBatches(await fetchBatches(user.id));
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
   }, [user]);
 
   useEffect(() => {
@@ -37,5 +48,5 @@ export function useBatches() {
     void load();
   };
 
-  return { batches, loading, create, remove, refresh: load };
+  return { batches, loading, error, create, remove, refresh: load };
 }

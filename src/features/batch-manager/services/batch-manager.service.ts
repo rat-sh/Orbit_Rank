@@ -1,5 +1,5 @@
 import { supabase } from '@/shared/services/supabase-client';
-import { Batch, BatchStudent, BatchFormData } from '../types/batch.types';
+import { Batch, BatchJoinRequest, BatchStudent, BatchFormData, StudentDeviceApproval, TeacherStudentNote } from '../types/batch.types';
 import { generateJoinCode, getDatesForDays } from '../utils/batch.utils';
 
 export async function fetchBatches(userId: string): Promise<Batch[]> {
@@ -21,6 +21,11 @@ export async function fetchStudents(batchId: string): Promise<BatchStudent[]> {
     .eq('is_active', true);
 
   if (error) throw error;
+  const studentIds = (enrollments ?? []).map((row) => row.student_id);
+  const { data: profileRows, error: profileError } = studentIds.length
+    ? await supabase.from('student_profile_details').select('student_id, roll_number').in('student_id', studentIds)
+    : { data: [], error: null };
+  const rollNumbers = new Map((profileError ? [] : (profileRows ?? [])).map((row) => [row.student_id, row.roll_number]));
   const students: BatchStudent[] = [];
   (enrollments ?? []).forEach((enrollment) => {
     const member = Array.isArray(enrollment.users) ? enrollment.users[0] : enrollment.users;
@@ -28,11 +33,100 @@ export async function fetchStudents(batchId: string): Promise<BatchStudent[]> {
       student_id: enrollment.student_id,
       name: member?.full_name ?? 'Student',
       phone: member?.phone ?? null,
+      roll_number: rollNumbers.get(enrollment.student_id) ?? null,
       joined_at: enrollment.enrolled_at,
       batch_id: batchId,
     });
   });
   return students;
+}
+
+export async function fetchStudentDeviceApprovals(batchId: string): Promise<StudentDeviceApproval[]> {
+  const { data, error } = await supabase.rpc('get_teacher_device_approvals', { p_batch_id: batchId });
+  if (error) throw error;
+  return (data as StudentDeviceApproval[] | null) ?? [];
+}
+
+export async function decideStudentDeviceRequest(
+  requestId: string,
+  decision: 'approved' | 'rejected',
+): Promise<string> {
+  const { data, error } = await supabase.rpc('decide_student_device_request', {
+    p_request_id: requestId,
+    p_decision: decision,
+    p_reason: null,
+  });
+  if (error) throw error;
+  return String(data);
+}
+
+export async function fetchBatchJoinRequests(batchId: string): Promise<BatchJoinRequest[]> {
+  const { data, error } = await supabase.rpc('get_batch_join_requests', {
+    p_batch_id: batchId,
+  });
+  if (error) throw error;
+  return (data as BatchJoinRequest[] | null) ?? [];
+}
+
+export async function decideBatchJoinRequest(
+  requestId: string,
+  decision: 'approved' | 'rejected',
+): Promise<'approved' | 'rejected' | 'already_decided'> {
+  const { data, error } = await supabase.rpc('decide_batch_join_request', {
+    p_request_id: requestId,
+    p_decision: decision,
+    p_note: null,
+  });
+  if (error) throw error;
+  if (data === decision) return decision;
+  if (data === 'pending' || data === 'cancelled') return 'already_decided';
+  throw new Error('The request decision could not be confirmed. Refresh and try again.');
+}
+
+export async function fetchTeacherStudentNotes(batchId: string): Promise<TeacherStudentNote[]> {
+  const { data, error } = await supabase
+    .from('teacher_student_notes')
+    .select('student_id, batch_id, note, updated_at')
+    .eq('batch_id', batchId)
+    .order('updated_at', { ascending: false });
+
+  if (error) throw error;
+  return (data as TeacherStudentNote[] | null) ?? [];
+}
+
+export async function saveTeacherStudentNote(
+  teacherId: string,
+  batchId: string,
+  studentId: string,
+  note: string,
+): Promise<TeacherStudentNote> {
+  const normalizedNote = note.trim();
+  if (normalizedNote.length > 4000) throw new Error('Notes must be 4,000 characters or fewer.');
+
+  if (!normalizedNote) {
+    const { error } = await supabase
+      .from('teacher_student_notes')
+      .delete()
+      .eq('teacher_id', teacherId)
+      .eq('batch_id', batchId)
+      .eq('student_id', studentId);
+    if (error) throw error;
+    return { batch_id: batchId, student_id: studentId, note: '', updated_at: new Date().toISOString() };
+  }
+
+  const { data, error } = await supabase
+    .from('teacher_student_notes')
+    .upsert({
+      teacher_id: teacherId,
+      batch_id: batchId,
+      student_id: studentId,
+      note: normalizedNote,
+    }, { onConflict: 'teacher_id,batch_id,student_id' })
+    .select('student_id, batch_id, note, updated_at')
+    .single();
+
+  if (error || !data) throw error ?? new Error('Could not save the private note.');
+  return data as TeacherStudentNote;
 }
 
 export async function fetchBatchesAndStudents(userId: string): Promise<{ batches: Batch[]; students: BatchStudent[] }> {
@@ -79,12 +173,11 @@ export async function createBatchService(userId: string, form: BatchFormData): P
     if (dates.length > 0) {
       const calRows = dates.map((d: string) => ({
         teacher_id: userId,
-        batch_name: form.name.trim(),
+        batch_id: newBatch.id,
         subject: form.subject.trim() || form.name.trim(),
         schedule_date: d,
         start_time: form.classTime,
         duration: form.duration || '1 hour',
-        type: 'class' as const,
       }));
 
       const { error: calErr } = await supabase.from('calendar_schedules').insert(calRows);
@@ -110,16 +203,11 @@ export async function removeStudentFromBatchService(studentId: string, batchId: 
 }
 
 export async function deleteBatch(batchId: string): Promise<void> {
-  const { data: batch } = await supabase.from('batches').select('name').eq('id', batchId).single();
-  if (batch?.name) {
-    await supabase.from('calendar_schedules').delete().eq('batch_name', batch.name);
-  }
   const { error } = await supabase.from('batches').delete().eq('id', batchId);
   if (error) throw error;
 }
 
-export async function deleteBatchService(batchId: string, batchName: string): Promise<void> {
-  await supabase.from('calendar_schedules').delete().eq('batch_name', batchName);
+export async function deleteBatchService(batchId: string): Promise<void> {
   const { error } = await supabase.from('batches').delete().eq('id', batchId);
   if (error) throw error;
 }

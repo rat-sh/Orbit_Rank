@@ -6,20 +6,19 @@ interface BatchGridProps {
   batches: Batch[];
   onDeleteBatch: (batchId: string, batchName: string) => void;
   onOpenCreate: () => void;
+  onOpenBatch: (batchId: string) => void;
 }
 
-export function BatchGrid({ batches, onDeleteBatch, onOpenCreate }: BatchGridProps) {
+export function BatchGrid({ batches, onDeleteBatch, onOpenCreate, onOpenBatch }: BatchGridProps) {
   if (batches.length === 0) {
     return (
-      <div className="text-center py-14 bg-white rounded-xl border border-gray-200">
-        <div className="w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Users className="w-8 h-8 text-indigo-600" />
-        </div>
-        <h3 className="text-gray-900 font-semibold text-lg mb-1">No batches yet</h3>
-        <p className="text-gray-500 text-sm mb-6">Create your first batch to start adding students</p>
+      <div className="py-16 text-center">
+        <Users className="mx-auto mb-4 h-7 w-7 text-orbit-pine" strokeWidth={1.6} aria-hidden="true" />
+        <h3 className="font-display text-xl font-semibold text-orbit-ink">No batches yet</h3>
+        <p className="mb-6 mt-1 text-sm text-orbit-muted">Create your first batch to start adding students.</p>
         <button
           onClick={onOpenCreate}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+          className="ui-btn ui-btn--primary"
         >
           Create Batch
         </button>
@@ -28,30 +27,22 @@ export function BatchGrid({ batches, onDeleteBatch, onOpenCreate }: BatchGridPro
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="divide-y divide-orbit-line">
       {batches.map((batch) => (
-        <div key={batch.id} className="bg-white rounded-xl border border-gray-200 p-4 hover:shadow-sm transition-shadow">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5 text-indigo-600" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-gray-900 font-medium truncate">{batch.name}</p>
-              <p className="text-gray-500 text-xs mt-0.5">
+        <article key={batch.id} className="flex flex-wrap items-center gap-x-8 gap-y-4 py-5">
+          <div className="flex min-w-[220px] flex-1 items-start gap-3">
+            <Users className="mt-0.5 h-5 w-5 shrink-0 text-orbit-pine" strokeWidth={1.7} aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-orbit-ink">{batch.name}</p>
+              <p className="mt-1 text-xs text-orbit-muted">
                 {batch.subject && <span className="mr-2">{batch.subject}</span>}
                 {batch.studentCount} student{batch.studentCount !== 1 ? 's' : ''}
               </p>
             </div>
-            <button
-              onClick={() => onDeleteBatch(batch.id, batch.name)}
-              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-              title="Delete batch"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
           </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900 text-sm font-mono truncate">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-xs text-orbit-muted">Join code</span>
+            <code className="max-w-40 truncate rounded bg-orbit-bg px-2.5 py-1.5 font-mono text-sm text-orbit-ink">
               {batch.join_code}
             </code>
             <button
@@ -59,13 +50,22 @@ export function BatchGrid({ batches, onDeleteBatch, onOpenCreate }: BatchGridPro
                 navigator.clipboard.writeText(batch.join_code);
                 toast.success('Join code copied!');
               }}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              className="ui-icon-button"
               title="Copy join code"
+              aria-label={`Copy join code for ${batch.name}`}
             >
-              <Copy className="w-4 h-4 text-gray-600" />
+              <Copy className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-        </div>
+          <div className="ml-auto flex items-center gap-3">
+            <button type="button" onClick={() => onOpenBatch(batch.id)} className="ui-link text-sm font-semibold">
+              Open batch
+            </button>
+            <button type="button" onClick={() => onDeleteBatch(batch.id, batch.name)} className="ui-icon-button text-orbit-clay-ink" title="Delete batch" aria-label={`Delete ${batch.name}`}>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </article>
       ))}
     </div>
   );

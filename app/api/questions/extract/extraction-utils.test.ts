@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createUserRateLimiter,
   hasSupportedMagicBytes,
   normalizeQuestions,
   parseQuestionsJson,
 } from './extraction-utils';
+import { consumeAiRequest } from '../../../../src/shared/services/ai-rate-limit';
 
 describe('question extraction normalization', () => {
   it('returns null for malformed JSON', () => {
@@ -40,14 +40,14 @@ describe('question extraction normalization', () => {
   });
 
   it('enforces per-user rolling ten-minute and daily request limits', () => {
-    const allow = createUserRateLimiter();
+    const allow = consumeAiRequest;
     for (let request = 0; request < 5; request += 1) {
       expect(allow('teacher-a', request)).toBe(true);
     }
     expect(allow('teacher-a', 5)).toBe(false);
     expect(allow('teacher-b', 5)).toBe(true);
 
-    const dailyAllow = createUserRateLimiter();
+    const dailyAllow = consumeAiRequest;
     for (let request = 0; request < 30; request += 1) {
       expect(dailyAllow('teacher-c', request * 600_001)).toBe(true);
     }

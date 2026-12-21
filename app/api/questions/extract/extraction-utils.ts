@@ -73,31 +73,13 @@ export function hasSupportedMagicBytes(mimeType: string, bytes: Uint8Array): boo
   if (mimeType === 'image/jpeg') {
     return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   }
+  if (mimeType === 'image/webp') {
+    return bytes.length >= 12
+      && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+      && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  }
   if (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
     return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
   }
   return false;
 }
-
-export function createUserRateLimiter() {
-  const requestsByUser = new Map<string, number[]>();
-
-  return (userId: string, now = Date.now()): boolean => {
-    const dayAgo = now - 24 * 60 * 60 * 1_000;
-    const recent = (requestsByUser.get(userId) ?? []).filter((requestAt) => requestAt > dayAgo);
-    const tenMinutesAgo = now - 10 * 60 * 1_000;
-    const recentWindowCount = recent.filter((requestAt) => requestAt > tenMinutesAgo).length;
-
-    if (recentWindowCount >= 5 || recent.length >= 30) {
-      requestsByUser.set(userId, recent);
-      return false;
-    }
-
-    recent.push(now);
-    requestsByUser.set(userId, recent);
-    return true;
-  };
-}
-
-// This process-local limiter is intentionally instance-local; it is not shared across server instances.
-export const consumeExtractionRequest = createUserRateLimiter();

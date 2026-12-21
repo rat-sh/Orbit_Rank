@@ -10,6 +10,14 @@ values
   ('00000000-0000-0000-0000-000000000804', 'authenticated', 'authenticated', 'x8-student-3@example.test', '', '{"role":"student"}'::jsonb)
 on conflict (id) do nothing;
 
+insert into public.users (id, clerk_user_id, full_name, role, email)
+values
+  ('00000000-0000-0000-0000-000000000801', '00000000-0000-0000-0000-000000000801', 'X8 Teacher', 'teacher', 'x8-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000802', '00000000-0000-0000-0000-000000000802', 'X8 Student 1', 'student', 'x8-student-1@example.test'),
+  ('00000000-0000-0000-0000-000000000803', '00000000-0000-0000-0000-000000000803', 'X8 Student 2', 'student', 'x8-student-2@example.test'),
+  ('00000000-0000-0000-0000-000000000804', '00000000-0000-0000-0000-000000000804', 'X8 Student 3', 'student', 'x8-student-3@example.test')
+on conflict (id) do nothing;
+
 insert into public.batches (id, teacher_id, name, join_code)
 values ('00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 batch', 'X8BATCH')
 on conflict (id) do nothing;

@@ -5,6 +5,9 @@ set local role postgres;
 insert into auth.users (id, aud, role, email, encrypted_password, raw_user_meta_data)
 values ('00000000-0000-0000-0000-000000000701', 'authenticated', 'authenticated', 'x7-teacher@example.test', '', '{"role":"teacher"}'::jsonb)
 on conflict (id) do nothing;
+insert into public.users (id, clerk_user_id, full_name, role, email)
+values ('00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000701', 'X7 Teacher', 'teacher', 'x7-teacher@example.test')
+on conflict (id) do nothing;
 insert into public.batches (id, teacher_id, name, join_code)
 values ('00000000-0000-0000-0000-000000000710', '00000000-0000-0000-0000-000000000701', 'X7 batch', 'X7CODE')
 on conflict (id) do nothing;

@@ -10,12 +10,23 @@ export function useSchedules() {
   const { user } = useAuth();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
-    if (!user) return;
     setLoading(true);
-    setSchedules(await fetchSchedules(user.id));
-    setLoading(false);
+    setError(false);
+    if (!user) {
+      setSchedules([]);
+      setLoading(false);
+      return;
+    }
+    try {
+      setSchedules(await fetchSchedules(user.id));
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
   }, [user]);
 
   useEffect(() => {
@@ -47,5 +58,5 @@ export function useSchedules() {
 
   const getSchedulesForDate = (date: string) => schedules.filter((s) => s.schedule_date === date);
 
-  return { schedules, loading, add, update, remove, getSchedulesForDate, refresh: load };
+  return { schedules, loading, error, add, update, remove, getSchedulesForDate, refresh: load };
 }

@@ -2,13 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useSignIn } from '@clerk/nextjs';
 import Link from 'next/link';
-import { BookOpen, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
+import { AuthCanvas } from '@/shared/components/layouts/AuthCanvas';
 import { toast } from 'sonner';
 import { LoginSchema } from '@/features/auth/schemas/auth.schema';
-import { signIn, fetchProfile } from '@/features/auth/services/auth.service';
-import { ResetPasswordModal } from '@/features/auth/components/ResetPasswordModal';
-import { supabase } from '@/shared/services/supabase-client';
 
 /**
  * LoginForm
@@ -20,23 +19,72 @@ import { supabase } from '@/shared/services/supabase-client';
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { signIn, fetchStatus } = useSignIn();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
-  const [showResetModal, setShowResetModal] = useState(searchParams.get('reset') === 'true');
-  const isResetModalOpen = searchParams.get('reset') === 'true' || showResetModal;
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verificationType, setVerificationType] = useState<'email_code' | 'phone_code' | 'totp' | 'backup_code' | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const loading = fetchStatus === 'fetching' || finishing;
+  const studentMode = searchParams.get('role') === 'student';
+  const forgotPasswordHref = studentMode ? '/forgot-password?role=student' : '/forgot-password';
 
-  const handleContinueToDashboard = async () => {
-    setShowResetModal(false);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile } = await fetchProfile(user.id);
-      router.push(profile?.role === 'teacher' ? '/teacher' : '/student');
-    } else {
-      router.push('/login');
+  const finalizeSignIn = async () => {
+    setFinishing(true);
+    try {
+      await signIn.finalize({
+        navigate: async ({ session, decorateUrl }) => {
+          if (session?.currentTask) return;
+          const response = await fetch('/api/auth/profile', { method: 'POST', cache: 'no-store' });
+          const result = await response.json() as { role?: string; error?: string };
+          if (!response.ok || (result.role !== 'teacher' && result.role !== 'student' && result.role !== 'parent')) {
+            toast.error(result.error ?? 'This account does not have a usable Orbit profile.');
+            return;
+          }
+          const destination = result.role === 'teacher' ? '/teacher' : '/student';
+          if (studentMode && result.role !== 'student') toast.error('This account is registered as a Teacher.');
+          if (!studentMode && result.role === 'student') toast.error('This account is registered as a Student.');
+          const url = decorateUrl(destination);
+          if (url.startsWith('http')) window.location.href = url;
+          else router.replace(url);
+        },
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not complete sign-in.');
+    } finally {
+      setFinishing(false);
     }
+  };
+
+  const continueWithVerification = async () => {
+    const factor = signIn.supportedSecondFactors?.find((item) =>
+      item.strategy === 'email_code' || item.strategy === 'phone_code' || item.strategy === 'totp' || item.strategy === 'backup_code',
+    );
+    if (!factor) {
+      toast.error('This account requires an additional sign-in method that is not available. Contact support.');
+      return;
+    }
+    if (factor.strategy === 'email_code') {
+      const { error } = await signIn.mfa.sendEmailCode();
+      if (error) { toast.error(error.message); return; }
+    } else if (factor.strategy === 'phone_code') {
+      const { error } = await signIn.mfa.sendPhoneCode();
+      if (error) { toast.error(error.message); return; }
+    }
+    setVerificationType(factor.strategy);
+  };
+
+  const handleVerifySignIn = async (event: React.FormEvent) => {
+    event.preventDefault();
+    let error: { message?: string } | null = null;
+    if (verificationType === 'email_code') ({ error } = await signIn.mfa.verifyEmailCode({ code: verificationCode.trim() }));
+    else if (verificationType === 'phone_code') ({ error } = await signIn.mfa.verifyPhoneCode({ code: verificationCode.trim() }));
+    else if (verificationType === 'totp') ({ error } = await signIn.mfa.verifyTOTP({ code: verificationCode.trim() }));
+    else if (verificationType === 'backup_code') ({ error } = await signIn.mfa.verifyBackupCode({ code: verificationCode.trim() }));
+    if (error) { toast.error(error.message ?? 'The verification code was not accepted.'); return; }
+    if (signIn.status === 'complete') await finalizeSignIn();
   };
 
   const validate = () => {
@@ -58,40 +106,56 @@ export function LoginForm() {
     e.preventDefault();
     if (!validate()) return;
 
-    setLoading(true);
-    const { data, error } = await signIn(email, password);
-    setLoading(false);
-
-    if (error || !data?.user) {
-      toast.error(error?.message ?? 'Login failed. Please try again.');
+    const { error } = await signIn.password({ identifier: email.trim(), password });
+    if (error) {
+      toast.error(error.message ?? 'Login failed. Please try again.');
       return;
     }
-
-    const { data: profile } = await fetchProfile(data.user.id);
-    if (profile?.role === 'teacher') {
-      router.push('/teacher');
-    } else {
-      toast.error('This account is registered as a Student, not a Teacher.');
-      router.push('/student');
-    }
+    if (signIn.status === 'complete') await finalizeSignIn();
+    else if (signIn.status === 'needs_second_factor' || signIn.status === 'needs_client_trust') await continueWithVerification();
+    else toast.error('This account has additional sign-in requirements.');
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-100 rounded-full mb-4">
-            <BookOpen className="w-8 h-8 text-indigo-600" />
-          </div>
-          <h1 className="text-2xl font-bold text-indigo-900 mb-2">Welcome back</h1>
-          <p className="text-gray-600">Sign in to your X-Pert account</p>
+    <AuthCanvas
+      title={studentMode ? 'Welcome back.' : <>Everything<br />for your class,<br />in one place.</>}
+      body={studentMode ? 'Your next test, results and fees are waiting.' : 'Tests, batches, results and fees. Calm, fast and yours.'}
+    >
+      <div className="mx-auto w-full max-w-[380px]">
+        <div className="mb-6">
+          <h1 className="font-display text-[28px] font-semibold text-orbit-ink">{studentMode ? 'Sign in' : 'Welcome back'}</h1>
+          <p className="mt-1 text-sm text-orbit-muted">{studentMode ? 'Use the email you signed up with.' : 'Teacher sign-in. Students join with a link from their teacher.'}</p>
         </div>
 
-        {/* Form */}
+        {verificationType ? (
+        <form onSubmit={handleVerifySignIn} className="space-y-5" noValidate>
+          <div>
+            <label htmlFor="signin-verification-code" className="ui-field__label">
+              {verificationType === 'totp' ? 'Authenticator code' : verificationType === 'backup_code' ? 'Backup code' : 'Verification code'}
+            </label>
+            <input
+              id="signin-verification-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={verificationCode}
+              onChange={(event) => setVerificationCode(event.target.value)}
+              className="ui-input"
+              required
+            />
+          </div>
+          <button type="submit" disabled={loading || !verificationCode.trim()} className="ui-btn ui-btn--primary w-full">
+            {loading ? 'Verifying…' : 'Verify and continue'}
+          </button>
+          {(verificationType === 'email_code' || verificationType === 'phone_code') && (
+            <button type="button" disabled={loading} onClick={() => void continueWithVerification()} className="w-full text-sm font-medium text-orbit-pine hover:underline">
+              Resend code
+            </button>
+          )}
+        </form>
+        ) : (
         <form onSubmit={handleLogin} className="space-y-5" noValidate>
           <div>
-            <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-1.5">
+            <label htmlFor="login-email" className="ui-field__label">
               Email
             </label>
             <input
@@ -101,21 +165,20 @@ export function LoginForm() {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               autoComplete="email"
-              className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm text-gray-900 bg-white transition-colors ${
-                errors.email ? 'border-red-400' : 'border-gray-300'
-              }`}
+              aria-invalid={Boolean(errors.email)}
+              className="ui-input"
             />
-            {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
+            {errors.email && <p className="ui-field__error">{errors.email}</p>}
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="login-password" className="ui-field__label">
                 Password
               </label>
               <Link
-                href="/forgot-password"
-                className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
+                href={forgotPasswordHref}
+                className="text-xs font-medium text-orbit-pine hover:underline"
               >
                 Forgot password?
               </Link>
@@ -128,51 +191,40 @@ export function LoginForm() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 autoComplete="current-password"
-                className={`w-full px-4 py-3 pr-12 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm text-gray-900 bg-white transition-colors ${
-                  errors.password ? 'border-red-400' : 'border-gray-300'
-                }`}
+                aria-invalid={Boolean(errors.password)}
+                className="ui-input pr-12"
               />
               <button
                 type="button"
                 onClick={() => setShowPass(!showPass)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-orbit-muted hover:bg-orbit-bg hover:text-orbit-ink"
                 aria-label={showPass ? 'Hide password' : 'Show password'}
               >
                 {showPass ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             </div>
-            {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password}</p>}
+            {errors.password && <p className="ui-field__error">{errors.password}</p>}
           </div>
 
           <button
             type="submit"
             id="login-submit-btn"
             disabled={loading}
-            className="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium text-sm"
+            className="ui-btn ui-btn--primary w-full"
           >
-            {loading ? 'Signing in…' : 'Sign In'}
+            {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        )}
 
-        <p className="text-center text-sm text-gray-600 mt-6">
-          Don&apos;t have an account?{' '}
-          <Link href="/signup" className="text-indigo-600 font-medium hover:text-indigo-700">
-            Create teacher account
-          </Link>
-        </p>
-        <p className="text-center text-sm text-gray-500 mt-3">
-          Student?{' '}
-          <Link href="/student/join" className="text-green-600 font-medium hover:text-green-700">
-            Create an account
+        <p className="mt-6 text-center text-sm text-orbit-muted">
+          {studentMode ? 'New to Orbit?' : 'New teacher?'}{' '}
+          <Link href={studentMode ? '/student/join' : '/signup'} className="font-medium text-orbit-pine hover:underline">
+            {studentMode ? 'Create an account' : 'Create account'}
           </Link>
         </p>
       </div>
 
-      <ResetPasswordModal
-        isOpen={isResetModalOpen}
-        onClose={() => setShowResetModal(false)}
-        onContinue={handleContinueToDashboard}
-      />
-    </div>
+    </AuthCanvas>
   );
 }

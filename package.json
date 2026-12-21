@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.12.4",
+    "@clerk/nextjs": "^7.15.3",
     "@supabase/supabase-js": "^2.111.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",

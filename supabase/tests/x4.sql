@@ -63,7 +63,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000202', false);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000202","role":"authenticated"}', false);
 select throws_ok(
-  $$select * from public.join_batch_by_code('X4CODE')$$,
+  $$select * from public.request_batch_join_by_code('X4CODE')$$,
   'P0001'::char(5), 'removed by teacher'::text,
   'removed enrollment is not silently reactivated'
 );

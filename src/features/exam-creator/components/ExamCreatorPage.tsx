@@ -1,12 +1,12 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Plus, X, BookOpen } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Plus, X, BookOpen, Search, FileUp, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/shared/services/supabase-client';
 import { Batch } from '@/shared/types/database.types';
 import { useAuth } from '@/contexts/AuthContext';
-import { PaperItem } from '@/features/question-builder/components/QuestionPaperBuilder';
+import { PaperItem, getQuestionsFromItems } from '@/features/question-builder/components/QuestionPaperBuilder';
 import { ExtractedQuestion } from '@/features/question-extraction/components/QuestionExtractionUpload';
 
 import { ExamDetails, ExamRow, Step, ActiveModal } from '../types/exam-creator.types';
@@ -25,20 +25,44 @@ import {
 import { StepIndicator } from './StepIndicator';
 import { ExamDetailsStep } from './ExamDetailsStep';
 import { ExamQuestionsStep } from './ExamQuestionsStep';
-import { ExamCard } from './ExamCard';
+import { ExamActionMenu } from './ExamActionMenu';
 import { UpdateSettingsModal } from './UpdateSettingsModal';
 import { ExamPreviewModal } from './ExamPreviewModal';
 import { ExamDeleteConfirmModal } from './ExamDeleteConfirmModal';
 import { RegenKeyModal } from './RegenKeyModal';
+import { Badge } from '@/shared/components/ui/Badge';
+import { Button } from '@/shared/components/ui/Button';
+import { Card, CardHeader } from '@/shared/components/ui/Card';
+import { SegmentedControl } from '@/shared/components/ui/SegmentedControl';
+import { Spinner } from '@/shared/components/ui/Spinner';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { statusBadge } from '../utils/exam-creator.utils';
 
 const BLANK_DETAILS: ExamDetails = {
   title: '', subject: '', batch_ids: [], duration_minutes: 60,
   scheduled_date: '', scheduled_time: '', is_instant: false, allow_pyq: false,
+  manual_grading_required: false,
   no_reverse_back: false, per_question_time_enabled: false, per_question_time_seconds: 60,
 };
 
+type PublishedSummary = {
+  id: string;
+  key: string;
+  pin: string;
+  title: string;
+  batchNames: string[];
+  window: string;
+  duration: number;
+  questionCount: number;
+  totalMarks: number;
+  isInstant: boolean;
+};
+
+type ExamFilter = 'all' | 'active' | 'scheduled' | 'draft' | 'completed';
+
 export function ExamCreatorPage() {
   const { user } = useAuth();
+  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [exams, setExams] = useState<ExamRow[]>([]);
@@ -52,17 +76,32 @@ export function ExamCreatorPage() {
   const [savingQuestions, setSavingQuestions] = useState(false);
   const [questionsDirty, setQuestionsDirty] = useState(false);
   const [loadingExams, setLoadingExams] = useState(true);
+  const [examLoadError, setExamLoadError] = useState(false);
+  const [loadingBatches, setLoadingBatches] = useState(true);
+  const [batchLoadError, setBatchLoadError] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [activeExam, setActiveExam] = useState<ExamRow | null>(null);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [publishedSummary, setPublishedSummary] = useState<PublishedSummary | null>(null);
+  const [examFilter, setExamFilter] = useState<ExamFilter>('all');
+  const [examSearch, setExamSearch] = useState('');
 
   const fetchExams = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setLoadingExams(false);
+      setExamLoadError(false);
+      setExams([]);
+      return;
+    }
     setLoadingExams(true);
+    setExamLoadError(false);
+    setExams([]);
     try {
       const data = await fetchTeacherExams(user.id);
       setExams(data);
     } catch (err) {
+      setExamLoadError(true);
+      setExams([]);
       toast.error('Failed to load exams: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       setLoadingExams(false);
@@ -70,13 +109,31 @@ export function ExamCreatorPage() {
   }, [user]);
 
   const fetchBatches = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase.from('batches').select('*').eq('teacher_id', user.id);
-    setBatches(data ?? []);
+    if (!user) {
+      setLoadingBatches(false);
+      setBatchLoadError(false);
+      setBatches([]);
+      return;
+    }
+    setLoadingBatches(true);
+    setBatchLoadError(false);
+    try {
+      const { data, error } = await supabase.from('batches').select('*').eq('teacher_id', user.id).order('created_at', { ascending: false });
+      if (error) throw error;
+      setBatches(data ?? []);
+    } catch {
+      setBatchLoadError(true);
+      setBatches([]);
+    } finally {
+      setLoadingBatches(false);
+    }
   }, [user]);
 
   useEffect(() => {
-    void (async () => { await fetchExams(); await fetchBatches(); })();
+    const timer = window.setTimeout(() => {
+      void Promise.all([fetchExams(), fetchBatches()]);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchExams, fetchBatches]);
 
   const handleSaveDetails = async () => {
@@ -96,8 +153,9 @@ export function ExamCreatorPage() {
   };
 
   const loadQuestionsForExam = async (examId: string) => {
-    const { data } = await supabase.from('questions').select('*').eq('exam_id', examId).order('order_index');
-    if (!data || data.length === 0) {
+    const { data, error } = await supabase.from('questions').select('*').eq('exam_id', examId).order('order_index');
+    if (error) throw error;
+    if (!data?.length) {
       setPaperItems(createInitialPaper());
     } else {
       const { questionsToPaperItems } = await import('@/features/question-builder/components/QuestionPaperBuilder');
@@ -143,6 +201,22 @@ export function ExamCreatorPage() {
     try {
       const existingExam = exams.find((e) => e.id === examId);
       const result = await publishExamKey(examId, existingExam, details, paperItems);
+      const questions = getQuestionsFromItems(paperItems);
+      const dateLabel = details.scheduled_date
+        ? new Date(details.scheduled_date + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+        : 'Schedule not set';
+      setPublishedSummary({
+        id: examId,
+        key: result.key,
+        pin: result.pin,
+        title: details.title,
+        batchNames: batches.filter((batch) => details.batch_ids.includes(batch.id)).map((batch) => batch.name),
+        window: details.is_instant ? 'Available now · 60 min join window' : dateLabel + (details.scheduled_time ? ' · ' + details.scheduled_time : ''),
+        duration: details.duration_minutes,
+        questionCount: questions.length,
+        totalMarks: questions.reduce((sum, question) => sum + question.positive_marks, 0),
+        isInstant: details.is_instant,
+      });
       toast.success(
         details.is_instant
           ? `Instant Exam live! Key: ${result.key} · PIN: ${result.pin} · 60 min join window`
@@ -170,16 +244,21 @@ export function ExamCreatorPage() {
       scheduled_date: scheduled ? scheduled.toISOString().slice(0, 10) : '',
       scheduled_time: scheduled ? scheduled.toTimeString().slice(0, 5) : '',
       is_instant: exam.is_instant ?? false,
+      manual_grading_required: exam.manual_grading_required ?? false,
       allow_pyq: exam.allow_pyq ?? false,
       no_reverse_back: exam.no_reverse_back ?? false,
       per_question_time_enabled: !!(exam.per_question_time_seconds),
       per_question_time_seconds: exam.per_question_time_seconds ?? 60,
     });
-    setSavedExamId(exam.id);
-    setEditingExamId(exam.id);
-    await loadQuestionsForExam(exam.id);
-    setStep('questions');
-    setCreating(true);
+    try {
+      await loadQuestionsForExam(exam.id);
+      setSavedExamId(exam.id);
+      setEditingExamId(exam.id);
+      setStep('questions');
+      setCreating(true);
+    } catch (err) {
+      toast.error('Could not load this test’s questions: ' + (err instanceof Error ? err.message : 'Unknown error'));
+    }
   };
 
   const handleDuplicate = async (exam: ExamRow) => {
@@ -229,6 +308,7 @@ export function ExamCreatorPage() {
   };
 
   const startCreating = () => {
+    setPublishedSummary(null);
     setDetails(BLANK_DETAILS);
     setPaperItems(createInitialPaper());
     setSavedExamId(null);
@@ -236,6 +316,11 @@ export function ExamCreatorPage() {
     setStep('details');
     setQuestionsDirty(false);
     setCreating(true);
+  };
+
+  const returnToTests = () => {
+    setPublishedSummary(null);
+    void fetchExams();
   };
 
   useEffect(() => {
@@ -257,6 +342,41 @@ export function ExamCreatorPage() {
       toast.error('The imported question draft could not be opened. Please upload the file again.');
     }
   }, [searchParams]);
+
+  const filterCounts: Record<ExamFilter, number> = {
+    all: exams.length,
+    active: exams.filter((exam) => exam.status === 'active').length,
+    scheduled: exams.filter((exam) => exam.status === 'scheduled').length,
+    draft: exams.filter((exam) => !exam.status || exam.status === 'draft').length,
+    completed: exams.filter((exam) => exam.status === 'completed').length,
+  };
+  const visibleExams = exams.filter((exam) => {
+    const matchesStatus = examFilter === 'all'
+      || (examFilter === 'draft' ? !exam.status || exam.status === 'draft' : exam.status === examFilter);
+    const query = examSearch.trim().toLowerCase();
+    const matchesSearch = !query || [exam.title, exam.subject, exam.batches?.name]
+      .some((value) => value?.toLowerCase().includes(query));
+    return matchesStatus && matchesSearch;
+  });
+
+  const batchLabelFor = (exam: ExamRow) => exam.batch_ids?.length
+    ? batches.filter((batch) => exam.batch_ids?.includes(batch.id)).map((batch) => batch.name).join(', ') || `${exam.batch_ids.length} batches`
+    : exam.batches?.name ?? 'Batch unavailable';
+
+  const renderExamActions = (exam: ExamRow) => (
+    <ExamActionMenu
+      exam={exam}
+      hasAttempts={exam.hasAttempts ?? false}
+      onEdit={() => void handleEditExam(exam)}
+      onSettings={() => { setActiveExam(exam); setActiveModal('settings'); }}
+      onPreview={() => { setActiveExam(exam); setActiveModal('preview'); }}
+      onDuplicate={() => void handleDuplicate(exam)}
+      onRegenKey={() => { setActiveExam(exam); setActiveModal('regen-key'); }}
+      onViewResults={() => router.push(`/teacher/results?exam=${exam.id}`)}
+      onArchive={() => void handleArchive(exam)}
+      onDelete={() => { setActiveExam(exam); setActiveModal('confirm-delete'); }}
+    />
+  );
 
   const cancel = () => {
     if (savedExamId && !editingExamId) {
@@ -292,18 +412,88 @@ export function ExamCreatorPage() {
     setQuestionsDirty(true);
   };
 
+  if (publishedSummary) {
+    const studentEntryPath = `/student/exams/${publishedSummary.id}/take`;
+    const studentEntryUrl = typeof window === 'undefined'
+      ? studentEntryPath
+      : new URL(studentEntryPath, window.location.origin).toString();
+    const copyValue = async (label: string, value: string) => {
+      try {
+        await navigator.clipboard.writeText(value);
+        toast.success(label + ' copied');
+      } catch {
+        toast.error('Could not copy ' + label.toLowerCase());
+      }
+    };
+
+    return (
+      <div className="portal-page space-y-7">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-orbit-ink">Test published</h1>
+            <p className="mt-2 text-sm text-orbit-muted">{publishedSummary.title} is ready for students.</p>
+          </div>
+          <Badge variant={publishedSummary.isInstant ? 'sage' : 'pine'}>{publishedSummary.isInstant ? 'Live now' : 'Published'}</Badge>
+        </header>
+
+        <div className="grid gap-4 lg:grid-cols-[1fr_0.8fr]">
+          <Card padding={false}>
+            <CardHeader title="Student access" description="Share the key and PIN with your students" />
+            <div className="divide-y divide-orbit-line border-t border-orbit-line px-5 pb-2 sm:grid sm:grid-cols-2 sm:divide-y-0 sm:divide-x">
+              {[
+                { label: 'Test access key', value: publishedSummary.key },
+                { label: 'PIN', value: publishedSummary.pin },
+              ].map(({ label, value }) => <div key={label} className="flex items-center justify-between gap-4 py-4 sm:px-4 sm:first:pl-0 sm:last:pr-0">
+                <div>
+                  <p className="text-xs font-semibold tracking-wide text-orbit-muted">{label}</p>
+                  <span className="font-mono text-xl font-semibold tracking-wider text-orbit-ink">{value}</span>
+                </div>
+                <Button variant="secondary" size="sm" onClick={() => void copyValue(label, value)}>Copy</Button>
+              </div>)}
+            </div>
+            <div className="border-t border-orbit-line px-5 py-4">
+              <p className="text-xs font-semibold tracking-wide text-orbit-muted">Student entry link</p>
+              <p className="mt-1 text-xs text-orbit-muted">Students must sign in and belong to a selected batch before the test opens.</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <code className="min-w-0 flex-1 break-all rounded-md bg-orbit-bg px-3 py-2 text-xs text-orbit-ink">{studentEntryUrl}</code>
+                <Button variant="secondary" size="sm" onClick={() => void copyValue('Student link', studentEntryUrl)}>Copy link</Button>
+              </div>
+            </div>
+          </Card>
+
+          <Card padding={false}>
+            <CardHeader title="Test details" description="Published to your selected batch" />
+            <dl className="divide-y divide-orbit-line px-5 pb-2">
+              {[
+                { label: 'Batch', value: publishedSummary.batchNames.join(', ') || 'No batch name available' },
+                { label: 'Window', value: publishedSummary.window },
+                { label: 'Duration', value: publishedSummary.duration + ' min' },
+                { label: 'Questions', value: String(publishedSummary.questionCount) },
+                { label: 'Total marks', value: String(publishedSummary.totalMarks) },
+              ].map(({ label, value }) => <div className="flex items-start justify-between gap-4 py-3 text-sm" key={label}><dt className="text-orbit-muted">{label}</dt><dd className="text-right font-medium text-orbit-ink">{value}</dd></div>)}
+            </dl>
+          </Card>
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={returnToTests}>Back to tests</Button>
+        </div>
+      </div>
+    );
+  }
+
   if (creating) {
     return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="portal-page space-y-7">
+        <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-gray-900 text-xl font-semibold">
+            <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-orbit-ink">
               {editingExamId ? 'Edit Exam' : 'Create New Exam'}
-            </h2>
-            <p className="text-gray-500 text-sm mt-0.5">Build and schedule your question paper</p>
+            </h1>
+            <p className="mt-1 text-sm text-orbit-muted">Build and schedule your question paper</p>
           </div>
-          <button onClick={cancel} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-            <X className="w-5 h-5 text-gray-500" />
+          <button type="button" onClick={cancel} aria-label="Close test editor" className="ui-icon-button border-transparent bg-transparent">
+            <X className="h-5 w-5 text-orbit-muted" />
           </button>
         </div>
 
@@ -311,18 +501,29 @@ export function ExamCreatorPage() {
 
         {step === 'details' ? (
           <div className="space-y-6">
+            {batchLoadError ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-orbit-saf-bg px-4 py-3 text-sm text-orbit-saf-ink">
+                <span>Batch data could not be loaded. Select a batch after the connection recovers.</span>
+                <Button variant="secondary" size="sm" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void fetchBatches()}>Retry batches</Button>
+              </div>
+            ) : !loadingBatches && batches.length === 0 ? (
+              <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-orbit-bg px-4 py-3 text-sm text-orbit-muted">
+                <span>Create a batch before assigning this test.</span>
+                <Button variant="secondary" size="sm" onClick={() => router.push('/teacher/batches')}>Open batches</Button>
+              </div>
+            ) : null}
             <ExamDetailsStep details={details} setDetails={setDetails} batches={batches} />
             <div className="flex items-center justify-between">
-              <button onClick={cancel} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900 transition-colors">Cancel</button>
-              <button onClick={handleSaveDetails}
-                className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors">
+              <Button type="button" variant="ghost" onClick={cancel}>Cancel</Button>
+              <Button type="button" onClick={handleSaveDetails} disabled={loadingBatches || batchLoadError || batches.length === 0} icon={<Plus className="h-4 w-4" />}>
                 Next: Add Questions
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
           <ExamQuestionsStep
             title={details.title}
+            subject={details.subject}
             paperItems={paperItems}
             questionsDirty={questionsDirty}
             savingQuestions={savingQuestions}
@@ -348,51 +549,135 @@ export function ExamCreatorPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="portal-page space-y-7">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-gray-900 text-xl font-semibold">Exams</h2>
-          <p className="text-gray-500 text-sm mt-0.5">Manage question papers, keys, and share links</p>
+          <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-orbit-ink">Tests</h1>
+          <p className="mt-2 text-sm text-orbit-muted">Manage question papers, access, and results</p>
         </div>
-        <button onClick={startCreating}
-          className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">
-          <Plus className="w-4 h-4" /> New Exam
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" onClick={() => router.push('/teacher/exams/import')} icon={<FileUp className="h-4 w-4" />}>
+            Review paper import
+          </Button>
+          <Button onClick={startCreating} className="gap-2">
+            <Plus className="h-4 w-4" /> New test
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <SegmentedControl
+          label="Filter tests by status"
+          value={examFilter}
+          onChange={setExamFilter}
+          options={[
+            { value: 'all', label: `All ${filterCounts.all}` },
+            { value: 'active', label: `Live ${filterCounts.active}` },
+            { value: 'scheduled', label: `Scheduled ${filterCounts.scheduled}` },
+            { value: 'draft', label: `Drafts ${filterCounts.draft}` },
+            { value: 'completed', label: `Completed ${filterCounts.completed}` },
+          ]}
+        />
+        <label className="relative block w-full lg:max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-orbit-muted" />
+          <input
+            type="search"
+            value={examSearch}
+            onChange={(event) => setExamSearch(event.target.value)}
+            placeholder="Search tests"
+            className="ui-input w-full pl-9"
+          />
+        </label>
       </div>
 
       {loadingExams ? (
-        <div className="flex justify-center py-16">
-          <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+        <div className="grid place-items-center py-16">
+          <Spinner size="md" />
         </div>
+      ) : examLoadError ? (
+        <EmptyState
+          icon={BookOpen}
+          title="Tests unavailable"
+          description="The test list or its activity counts could not be loaded. The list is not being shown as empty."
+          action={<Button variant="secondary" size="sm" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void fetchExams()}>Retry</Button>}
+        />
       ) : exams.length === 0 ? (
-        <div className="text-center py-16 bg-white rounded-xl border border-gray-200">
-          <div className="w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-4">
-            <BookOpen className="w-8 h-8 text-indigo-600" />
-          </div>
-          <h3 className="text-gray-900 font-semibold text-lg mb-1">No exams yet</h3>
-          <p className="text-gray-500 text-sm mb-6">Create your first exam to share with students</p>
+        <div className="py-16 text-center">
+          <BookOpen aria-hidden="true" className="mx-auto mb-4 h-7 w-7 text-orbit-pine" />
+          <h3 className="mb-1 font-display text-xl font-semibold text-orbit-ink">No tests yet</h3>
+          <p className="mb-6 text-sm text-orbit-muted">Create your first test to share with students.</p>
           <button onClick={startCreating}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">
+            className="ui-btn ui-btn--primary">
             <Plus className="w-4 h-4" /> Create Exam
           </button>
         </div>
+      ) : visibleExams.length === 0 ? (
+        <div className="ui-card px-6 py-14 text-center">
+          <BookOpen className="mx-auto h-9 w-9 text-orbit-muted" />
+          <h2 className="mt-3 font-display text-xl font-semibold text-orbit-ink">No tests match this view</h2>
+          <p className="mt-1 text-sm text-orbit-muted">Try another status or search term.</p>
+        </div>
       ) : (
-        <div className="space-y-3">
-          {exams.map((exam) => (
-            <ExamCard
-              key={exam.id}
-              exam={exam}
-              onEdit={() => handleEditExam(exam)}
-              onSettings={() => { setActiveExam(exam); setActiveModal('settings'); }}
-              onPreview={() => { setActiveExam(exam); setActiveModal('preview'); }}
-              onDuplicate={() => handleDuplicate(exam)}
-              onRegenKey={() => { setActiveExam(exam); setActiveModal('regen-key'); }}
-              onViewResults={() => window.location.href = `/teacher/results?exam=${exam.id}`}
-              onArchive={() => handleArchive(exam)}
-              onDelete={() => { setActiveExam(exam); setActiveModal('confirm-delete'); }}
-              onRefresh={fetchExams}
-            />
-          ))}
+        <div className="border-y border-orbit-line">
+          <div className="divide-y divide-orbit-line xl:hidden">
+            {visibleExams.map((exam) => {
+              const badge = statusBadge(exam.status);
+              const scheduled = exam.scheduled_at ? new Date(exam.scheduled_at) : null;
+              return <article key={exam.id} className="py-4">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <button type="button" onClick={() => void handleEditExam(exam)} className="text-left font-semibold text-orbit-ink hover:text-orbit-pine focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orbit-pine">
+                      {exam.title}
+                    </button>
+                    <p className="mt-0.5 text-sm text-orbit-muted">{exam.subject || 'Subject not set'}</p>
+                  </div>
+                  {renderExamActions(exam)}
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-5 gap-y-3 text-sm">
+                  <div><dt className="text-xs text-orbit-muted">Batch</dt><dd className="mt-0.5 break-words text-orbit-ink">{batchLabelFor(exam)}</dd></div>
+                  <div><dt className="text-xs text-orbit-muted">Date &amp; time</dt><dd className="mt-0.5 text-orbit-ink">{scheduled ? scheduled.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Not scheduled'}</dd></div>
+                  <div><dt className="text-xs text-orbit-muted">Duration</dt><dd className="mt-0.5 text-orbit-ink">{exam.duration_minutes} min</dd></div>
+                  <div><dt className="text-xs text-orbit-muted">Questions · marks</dt><dd className="mt-0.5 text-orbit-ink">{exam.questionCount} · {exam.total_marks}</dd></div>
+                  <div><dt className="text-xs text-orbit-muted">Status</dt><dd className="mt-1"><span className={`ui-pill ${badge.className}`}>{badge.label}</span></dd></div>
+                  <div><dt className="text-xs text-orbit-muted">Submissions</dt><dd className="mt-0.5 text-orbit-ink">{exam.submissionCount}</dd></div>
+                </dl>
+              </article>;
+            })}
+          </div>
+
+          <div className="hidden xl:block">
+            <div className="overflow-x-auto">
+              <table className="ui-table" aria-label="Tests">
+              <thead><tr>
+                <th scope="col">Test</th><th scope="col">Batch</th><th scope="col">Date &amp; time</th>
+                <th scope="col">Duration</th><th scope="col">Q / Marks</th><th scope="col">Status</th>
+                <th scope="col">Submitted</th><th scope="col"><span className="sr-only">Actions</span></th>
+              </tr></thead>
+              <tbody>
+                {visibleExams.map((exam) => {
+                  const badge = statusBadge(exam.status);
+                  const scheduled = exam.scheduled_at ? new Date(exam.scheduled_at) : null;
+                  return <tr key={exam.id}>
+                    <td>
+                      <button type="button" onClick={() => void handleEditExam(exam)} className="rounded text-left font-semibold text-orbit-ink hover:text-orbit-pine focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orbit-pine">
+                        {exam.title}
+                      </button>
+                      <p className="mt-0.5 text-xs text-orbit-muted">{exam.subject || 'Subject not set'}</p>
+                    </td>
+                    <td>{batchLabelFor(exam)}</td>
+                    <td>{scheduled ? scheduled.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'}</td>
+                    <td>{exam.duration_minutes} min</td>
+                    <td>{exam.questionCount ?? 0} / {exam.total_marks}</td>
+                    <td><span className={`ui-pill ${badge.className}`}>{badge.label}</span></td>
+                    <td>{exam.submissionCount ?? 0}</td>
+                    <td><div className="flex justify-end">{renderExamActions(exam)}</div></td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+            </div>
+          </div>
+          <p className="py-3 text-xs text-orbit-muted">Showing {visibleExams.length} of {exams.length} tests</p>
         </div>
       )}
 

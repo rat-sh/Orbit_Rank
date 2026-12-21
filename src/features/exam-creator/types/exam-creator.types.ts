@@ -8,6 +8,7 @@ export interface ExamDetails {
   scheduled_date: string;
   scheduled_time: string;
   is_instant: boolean;
+  manual_grading_required: boolean;
   allow_pyq: boolean;
   no_reverse_back: boolean;
   per_question_time_enabled: boolean;
@@ -36,6 +37,8 @@ export interface ExamRow {
   batches?: { name: string; subject?: string } | null;
   questionCount?: number;
   hasAttempts?: boolean;
+  manual_grading_required?: boolean;
+  submissionCount?: number;
 }
 
 export type Step = 'details' | 'questions';

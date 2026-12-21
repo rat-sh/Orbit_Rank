@@ -16,11 +16,11 @@ export function generatePin(): string {
 
 export function statusBadge(status: string | undefined): { label: string; className: string } {
   switch (status) {
-    case 'scheduled': return { label: 'Scheduled', className: 'bg-indigo-100 text-indigo-700' };
-    case 'active':    return { label: 'Active',    className: 'bg-green-100 text-green-700' };
-    case 'completed': return { label: 'Completed', className: 'bg-purple-100 text-purple-700' };
-    case 'archived':  return { label: 'Archived',  className: 'bg-gray-100 text-gray-500' };
-    default:          return { label: 'Draft',     className: 'bg-gray-100 text-gray-600' };
+    case 'scheduled': return { label: 'Scheduled', className: 'ui-pill--pine' };
+    case 'active':    return { label: 'Active',    className: 'ui-pill--sage' };
+    case 'completed': return { label: 'Completed', className: 'ui-pill--mul' };
+    case 'archived':  return { label: 'Archived',  className: 'ui-pill--neutral' };
+    default:          return { label: 'Draft',     className: 'ui-pill--neutral' };
   }
 }
 

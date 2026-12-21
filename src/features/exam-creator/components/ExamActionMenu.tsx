@@ -46,22 +46,24 @@ export function ExamActionMenu({
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button"
         onClick={() => setOpen(!open)}
-        className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-700 transition-colors"
+        aria-expanded={open}
+        className="ui-icon-button border-transparent bg-transparent text-orbit-muted"
         title="More actions"
       >
-        <MoreVertical className="w-4 h-4" />
+        <MoreVertical className="h-4 w-4" />
       </button>
       {open && (
-        <div className="absolute right-0 top-8 z-30 w-52 bg-white border border-gray-200 rounded-xl shadow-xl py-1 text-sm">
+        <div className="ui-menu right-0 top-9 text-sm">
           {actions.map(({ icon: Icon, label, onClick, danger }) => (
             <button
+              type="button"
               key={label}
               onClick={() => { setOpen(false); onClick(); }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 transition-colors text-left
-                ${danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'}`}
+              className={`ui-menu__item ${danger ? 'ui-menu__item--danger' : ''}`}
             >
-              <Icon className="w-4 h-4 shrink-0" />
+              <Icon className="h-4 w-4 shrink-0" />
               {label}
             </button>
           ))}

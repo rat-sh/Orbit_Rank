@@ -8,6 +8,7 @@ export const ExamDetailsSchema = z.object({
   scheduled_date: z.string().optional().default(''),
   scheduled_time: z.string().optional().default(''),
   is_instant: z.boolean().default(false),
+  manual_grading_required: z.boolean().default(false),
   allow_pyq: z.boolean().default(false),
   no_reverse_back: z.boolean().default(false),
   per_question_time_enabled: z.boolean().default(false),

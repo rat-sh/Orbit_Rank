@@ -7,6 +7,7 @@ export interface StudentExamRow {
   scheduled_at?: string | null;
   status?: string;
   is_instant?: boolean;
+  manual_grading_required?: boolean;
   allow_pyq?: boolean;
   no_reverse_back?: boolean;
   per_question_time_seconds?: number | null;

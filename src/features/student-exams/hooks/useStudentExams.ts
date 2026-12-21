@@ -1,6 +1,5 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import { toast } from 'sonner';
 import { useStudent } from '@/contexts/StudentContext';
 import { fetchEnrolledExams } from '../services/student-exams.service';
 import type { StudentExamRow } from '../types/student-exams.types';
@@ -9,19 +8,21 @@ export function useStudentExams() {
   const { student } = useStudent();
   const [exams, setExams] = useState<StudentExamRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
     if (!student) {
       setExams([]);
+      setError(false);
       setLoading(false);
       return;
     }
     setLoading(true);
+    setError(false);
     try {
       setExams(await fetchEnrolledExams(student.id));
     } catch {
-      toast.error('Could not load your exams');
-      setExams([]);
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -36,5 +37,5 @@ export function useStudentExams() {
   const available = exams.filter((e) => !e.submission && (e.status === 'active' || e.is_instant));
   const completed = exams.filter((e) => !!e.submission);
 
-  return { exams, upcoming, available, completed, loading, refresh: load };
+  return { exams, upcoming, available, completed, loading, error, refresh: load };
 }

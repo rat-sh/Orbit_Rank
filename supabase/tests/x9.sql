@@ -2,15 +2,17 @@ begin;
 select plan(5);
 set local role postgres;
 
-insert into auth.users (id, aud, role, email, encrypted_password, raw_user_meta_data)
-values
-  ('00000000-0000-0000-0000-000000000901', 'authenticated', 'authenticated', 'x9-teacher@example.test', '', '{"role":"teacher"}'::jsonb),
-  ('00000000-0000-0000-0000-000000000902', 'authenticated', 'authenticated', 'x9-student@example.test', '', '{"role":"student"}'::jsonb)
+insert into public.users (id, clerk_user_id, full_name, role, email) values
+  ('00000000-0000-0000-0000-000000000901'::uuid, 'user_fixture_00000000000000000000000000000901', 'x9 teacher', 'teacher', 'x9-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000902'::uuid, 'user_fixture_00000000000000000000000000000902', 'x9 student', 'student', 'x9-student@example.test')
 on conflict (id) do nothing;
 
 insert into public.batches (id, teacher_id, name, join_code)
 values ('00000000-0000-0000-0000-000000000910', '00000000-0000-0000-0000-000000000901', 'X9 lifecycle batch', 'X9LIFE')
 on conflict (id) do nothing;
+
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000901', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000901","role":"authenticated"}', false);
 
 insert into public.exams (id, batch_id, teacher_id, title, duration_minutes, total_marks, is_published, status)
 values
@@ -37,8 +39,8 @@ select is((select total_score from public.exam_submissions where id = '00000000-
 select ok((select is_late and submitted_at is not null from public.exam_submissions where id = '00000000-0000-0000-0000-000000000913'), 'expired attempt is submitted and marked late');
 select ok((select submitted_at is null and not is_late from public.exam_submissions where id = '00000000-0000-0000-0000-000000000914'), 'fresh attempt remains untouched');
 
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000902', false);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000902","role":"authenticated"}', false);
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000902', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000902","role":"authenticated"}', false);
 set local role authenticated;
 select ok(not has_function_privilege(current_user, 'public.finalize_expired_submissions()', 'EXECUTE'), 'students cannot execute expiration finalization');
 

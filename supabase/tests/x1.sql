@@ -4,11 +4,10 @@ select plan(14);
 
 set local role postgres;
 
-insert into auth.users (id, aud, role, email, encrypted_password, raw_user_meta_data)
-values
-  ('00000000-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'x1-teacher@example.test', '', '{"role":"teacher","full_name":"X1 Teacher"}'::jsonb),
-  ('00000000-0000-0000-0000-000000000002', 'authenticated', 'authenticated', 'x1-student@example.test', '', '{"role":"student","full_name":"X1 Student"}'::jsonb),
-  ('00000000-0000-0000-0000-000000000003', 'authenticated', 'authenticated', 'x1-no-profile@example.test', '', '{"role":"student","full_name":"X1 No Profile"}'::jsonb)
+insert into public.users (id, clerk_user_id, full_name, role, email) values
+  ('00000000-0000-0000-0000-000000000001'::uuid, 'user_fixture_00000000000000000000000000000001', 'X1 Teacher', 'teacher', 'x1-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000002'::uuid, 'user_fixture_00000000000000000000000000000002', 'X1 Student', 'student', 'x1-student@example.test'),
+  ('00000000-0000-0000-0000-000000000003'::uuid, 'user_fixture_00000000000000000000000000000003', 'X1 No Profile', 'student', 'x1-no-profile@example.test')
 on conflict (id) do nothing;
 
 -- Exercise the null-role guard: auth identity exists, but its public profile does not.
@@ -23,6 +22,9 @@ on conflict (id) do nothing;
 insert into public.batch_enrollments (id, batch_id, student_id)
 values ('00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000002')
 on conflict (id) do nothing;
+
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000001', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000001","role":"authenticated"}', false);
 
 insert into public.exams (id, batch_id, teacher_id, title, duration_minutes, total_marks, is_published, status, instant_expires_at)
 values
@@ -58,14 +60,14 @@ values
   ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000044', 'A')
 on conflict (submission_id, question_id) do update set student_answer = excluded.student_answer;
 
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}', false);
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000002', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000002","role":"authenticated"}', false);
 set local role authenticated;
 
 select is(
   (select total_score from public.submit_exam(
     '00000000-0000-0000-0000-000000000050'::uuid,
-    '[{"question_id":"00000000-0000-0000-0000-000000000040","student_answer":"A"},{"question_id":"00000000-0000-0000-0000-000000000041","student_answer":"B"}]'::jsonb
+    '[{"question_id":"00000000-0000-0000-0000-000000000040","student_answer":"A"},{"question_id":"00000000-0000-0000-0000-000000000041","student_answer":"B"},{"question_id":"not-a-uuid","student_answer":"ignored"}]'::jsonb
   )),
   1::numeric,
   'foreign-exam question is ignored'
@@ -138,16 +140,16 @@ select is(
   'existing attempt resumes after exam expiry and archive'
 );
 
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', false);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}', false);
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000003', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000003","role":"authenticated"}', false);
 select throws_ok(
   $$select * from public.start_exam('00000000-0000-0000-0000-000000000030'::uuid)$$,
   'P0001'::char(5), 'Students only'::text,
   'user without a public profile cannot start exam'
 );
 
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', false);
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000001', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000001","role":"authenticated"}', false);
 select throws_ok(
   $$select * from public.start_exam('00000000-0000-0000-0000-000000000030'::uuid)$$,
   'P0001'::char(5), 'Students only'::text,

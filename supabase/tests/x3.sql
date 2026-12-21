@@ -3,11 +3,10 @@ begin;
 select plan(9);
 set local role postgres;
 
-insert into auth.users (id, aud, role, email, encrypted_password, raw_user_meta_data)
-values
-  ('00000000-0000-0000-0000-000000000301', 'authenticated', 'authenticated', 'x3-teacher@example.test', '', '{"role":"teacher","full_name":"X3 Teacher"}'::jsonb),
-  ('00000000-0000-0000-0000-000000000302', 'authenticated', 'authenticated', 'x3-student@example.test', '', '{"role":"student","full_name":"X3 Student"}'::jsonb),
-  ('00000000-0000-0000-0000-000000000303', 'authenticated', 'authenticated', 'x3-outsider@example.test', '', '{"role":"student","full_name":"X3 Outsider"}'::jsonb)
+insert into public.users (id, clerk_user_id, full_name, role, email) values
+  ('00000000-0000-0000-0000-000000000301'::uuid, 'user_fixture_00000000000000000000000000000301', 'X3 Teacher', 'teacher', 'x3-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000302'::uuid, 'user_fixture_00000000000000000000000000000302', 'X3 Student', 'student', 'x3-student@example.test'),
+  ('00000000-0000-0000-0000-000000000303'::uuid, 'user_fixture_00000000000000000000000000000303', 'X3 Outsider', 'student', 'x3-outsider@example.test')
 on conflict (id) do nothing;
 
 insert into public.batches (id, teacher_id, name, join_code)
@@ -16,6 +15,9 @@ on conflict (id) do nothing;
 insert into public.batch_enrollments (id, batch_id, student_id, is_active)
 values ('00000000-0000-0000-0000-000000000320', '00000000-0000-0000-0000-000000000310', '00000000-0000-0000-0000-000000000302', true)
 on conflict (id) do nothing;
+
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000301', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000301","role":"authenticated"}', false);
 
 insert into public.exams (id, batch_id, teacher_id, title, duration_minutes, total_marks, is_published, status)
 values
@@ -40,8 +42,8 @@ insert into public.submission_answers (submission_id, question_id, student_answe
 values ('00000000-0000-0000-0000-000000000350', '00000000-0000-0000-0000-000000000340', 'old', true, 1)
 on conflict (submission_id, question_id) do nothing;
 
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000302', false);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000302","role":"authenticated"}', false);
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000302', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000302","role":"authenticated"}', false);
 set local role authenticated;
 
 select lives_ok(
@@ -53,11 +55,13 @@ select is(
   'A'::text,
   'saved answer is updated and remains readable to its owner'
 );
+set local role postgres;
 select is(
   (select count(*)::integer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid and question_id = '00000000-0000-0000-0000-000000000340'::uuid and is_correct is null and marks_awarded = 0),
   1,
   'autosave clears stale grading state'
 );
+set local role authenticated;
 select is(
   (select count(*)::integer from public.submission_answers where submission_id = '00000000-0000-0000-0000-000000000350'::uuid and question_id = '00000000-0000-0000-0000-000000000341'::uuid),
   0,

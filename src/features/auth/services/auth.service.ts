@@ -82,7 +82,7 @@ export async function updatePassword(newPassword: string) {
 }
 
 /**
- * Fetches the UserProfile row from the `users` table for the given userId.
+ * Fetches the signed-in user's profile, optionally checking its Orbit user ID.
  */
 function isUserProfile(value: unknown): value is UserProfile {
   if (typeof value !== 'object' || value === null) return false;
@@ -94,10 +94,10 @@ function isUserProfile(value: unknown): value is UserProfile {
     && 'created_at' in value && typeof value.created_at === 'string';
 }
 
-export async function fetchProfile(userId: string): Promise<{ data: UserProfile | null; error: Error | null }> {
+export async function fetchProfile(expectedUserId?: string): Promise<{ data: UserProfile | null; error: Error | null }> {
   const { data, error } = await supabase.rpc('get_my_user_profile').maybeSingle();
   if (error) return { data: null, error };
-  if (!isUserProfile(data) || data.id !== userId) {
+  if (!isUserProfile(data) || (expectedUserId !== undefined && data.id !== expectedUserId)) {
     return { data: null, error: new Error('Profile does not match the authenticated user.') };
   }
   return { data, error: null };

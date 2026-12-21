@@ -63,9 +63,9 @@ where id = '00000000-0000-0000-0000-000000000220'::uuid;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000202', false);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000202","role":"authenticated"}', false);
-select throws_ok(
-  $$select * from public.request_batch_join_by_code('X4CODE')$$,
-  'P0001'::char(5), 'removed by teacher'::text,
+select is(
+  (select out_status from public.request_batch_join_by_code('X4CODE')),
+  'removed'::text,
   'removed enrollment is not silently reactivated'
 );
 

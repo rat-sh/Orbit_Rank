@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 interface UseBatchStatusReturn {
   batches: JoinedBatch[];
   loading: boolean;
+  error: boolean;
   reload: () => Promise<void>;
   leaveBatch: (batchId: string, batchName: string) => Promise<boolean>;
 }
@@ -16,13 +17,26 @@ export function useBatchStatus(): UseBatchStatusReturn {
   const { student } = useStudent();
   const [batches, setBatches] = useState<JoinedBatch[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
 
   const reload = useCallback(async () => {
-    if (!student) return;
+    if (!student) {
+      setBatches([]);
+      setError(false);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    const data = await fetchStudentBatches(student.id);
-    setBatches(data);
-    setLoading(false);
+    setError(false);
+    try {
+      setBatches(await fetchStudentBatches(student.id));
+    } catch {
+      setBatches([]);
+      setError(true);
+      toast.error('Failed to load your batches');
+    } finally {
+      setLoading(false);
+    }
   }, [student]);
 
   useEffect(() => {
@@ -43,5 +57,5 @@ export function useBatchStatus(): UseBatchStatusReturn {
     }
   };
 
-  return { batches, loading, reload, leaveBatch };
+  return { batches, loading, error, reload, leaveBatch };
 }

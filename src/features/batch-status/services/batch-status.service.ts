@@ -18,7 +18,8 @@ export async function fetchStudentBatches(studentId: string): Promise<JoinedBatc
     .eq('student_id', studentId)
     .eq('is_active', true);
 
-  if (error || !data) return [];
+  if (error) throw error;
+  if (!data) return [];
 
   const raw = (data ?? [])
     .map((row) => row.batches)

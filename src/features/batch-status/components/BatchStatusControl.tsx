@@ -1,31 +1,27 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { BookOpen, Plus, Users, X, LogOut } from 'lucide-react';
+import { BookOpen, Plus, Users, X, LogOut, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useStudent } from '@/contexts/StudentContext';
 import { useClickOutside } from '@/shared/hooks/useClickOutside';
 import { useBatchStatus } from '@/features/batch-status/hooks/useBatchStatus';
+import { Button } from '@/shared/components/ui/Button';
+import { Input } from '@/shared/components/ui/Input';
 
-/**
- * BatchStatusControl
- *
- * Dropdown widget showing student's enrolled batches with an option to leave/opt-out.
- * Allows joining a new batch inline via batch code.
- */
 export function BatchStatusControl() {
   const { joinBatch } = useStudent();
-  const { batches, reload, leaveBatch } = useBatchStatus();
-  const [open, setOpen]     = useState(false);
+  const { batches, reload, leaveBatch, loading, error } = useBatchStatus();
+  const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [code, setCode]     = useState('');
+  const [code, setCode] = useState('');
   const [saving, setSaving] = useState(false);
-  const ref = useRef<HTMLDivElement>(null!);
+  const ref = useRef<HTMLDivElement>(null);
 
   useClickOutside(ref, () => setOpen(false));
 
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleJoin = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!code.trim()) return;
     setSaving(true);
     const joined = await joinBatch(code);
@@ -46,116 +42,85 @@ export function BatchStatusControl() {
   };
 
   const primaryBatch = batches[0];
+  const triggerLabel = error
+    ? 'Batches unavailable'
+    : loading && !primaryBatch
+      ? 'Loading batches'
+      : primaryBatch?.name ?? 'My batches';
 
   return (
     <div className="relative shrink-0" ref={ref}>
-      {/* Trigger button */}
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Batch status"
+        onClick={() => setOpen((value) => !value)}
+        aria-label="Open batch status"
         aria-expanded={open}
-        className={`flex items-center gap-2 h-10 transition-colors ${
-          primaryBatch
-            ? 'rounded-full bg-indigo-50 border border-indigo-200 pl-3 pr-4 text-indigo-800 hover:bg-indigo-100'
-            : 'w-10 justify-center rounded-full bg-gray-100 border border-gray-200 text-gray-600 hover:bg-gray-200'
-        }`}
+        aria-controls="student-batch-menu"
+        className="ui-btn ui-btn--secondary ui-btn--sm max-w-[18rem]"
       >
-        <BookOpen className="w-4 h-4" />
-        {primaryBatch && (
-          <span className="max-w-[10rem] truncate text-sm font-medium">
-            {primaryBatch.name}
-            {batches.length > 1 ? ` +${batches.length - 1}` : ''}
-          </span>
-        )}
+        <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="truncate">{triggerLabel}{batches.length > 1 ? ` +${batches.length - 1}` : ''}</span>
       </button>
 
-      {/* Dropdown panel */}
       {open && (
-        <div className="absolute right-0 mt-2 w-80 rounded-xl border border-gray-200 bg-white shadow-xl z-30 p-4">
-          <div className="flex items-center justify-between gap-3 mb-3">
+        <section id="student-batch-menu" className="ui-menu right-0 top-12 w-[min(22rem,calc(100vw-2rem))] p-4" aria-label="Your batches">
+          <header className="mb-3 flex items-start justify-between gap-3">
             <div>
-              <p className="font-semibold text-gray-900 text-sm">Your batches</p>
-              <p className="text-xs text-gray-500">Classes available to your account</p>
+              <h2 className="text-sm font-semibold text-orbit-ink">Your batches</h2>
+              <p className="mt-0.5 text-xs text-orbit-muted">Classes available to your account</p>
             </div>
-            <button
-              type="button"
-              className="p-1 text-gray-400 hover:text-gray-700"
-              onClick={() => setOpen(false)}
-              aria-label="Close batch panel"
-            >
-              <X className="w-4 h-4" />
+            <button type="button" className="ui-icon-button h-8 w-8" onClick={() => setOpen(false)} aria-label="Close batch menu">
+              <X className="h-4 w-4" />
             </button>
-          </div>
+          </header>
 
-          {/* Batch list */}
-          {batches.length === 0 ? (
-            <div className="rounded-lg bg-gray-50 text-center py-5 text-sm text-gray-500">
-              No batch joined yet.
+          {loading && <p role="status" className="py-2 text-sm text-orbit-muted">Loading batches…</p>}
+          {error ? (
+            <div role="alert" className="space-y-3 py-2">
+              <p className="text-sm text-orbit-muted">Your batch list could not be loaded.</p>
+              <Button type="button" variant="secondary" size="sm" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void reload()}>Retry</Button>
             </div>
+          ) : batches.length === 0 && !loading ? (
+            <p className="py-4 text-center text-sm text-orbit-muted">No batch joined yet.</p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-orbit-line">
               {batches.map((batch) => (
-                <div key={batch.id} className="rounded-lg border border-gray-100 p-3 flex items-center justify-between group hover:border-gray-200 transition-colors">
-                  <div>
-                    <p className="font-medium text-sm text-gray-900">{batch.name}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      <Users className="inline w-3 h-3 mr-1" />
-                      {batch.teacherName}
-                      {batch.subject ? ` · ${batch.subject}` : ''}
+                <article key={batch.id} className="flex items-center justify-between gap-3 py-3 first:pt-1">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-orbit-ink">{batch.name}</p>
+                    <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-orbit-muted">
+                      <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      {batch.teacherName}{batch.subject ? ` · ${batch.subject}` : ''}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleLeave(batch.id, batch.name)}
-                    className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    title="Leave batch"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                </div>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => void handleLeave(batch.id, batch.name)} aria-label={`Leave ${batch.name}`} icon={<LogOut className="h-4 w-4" />} />
+                </article>
               ))}
             </div>
           )}
 
-          {/* Join form / button */}
           {adding ? (
-            <form onSubmit={handleJoin} className="mt-3 space-y-2">
-              <input
-                autoFocus
+            <form onSubmit={handleJoin} className="mt-3 space-y-3 border-t border-orbit-line pt-3">
+              <Input
+                label="Batch code"
                 value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                onChange={(event) => setCode(event.target.value.toUpperCase())}
                 placeholder="Enter batch code"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono uppercase tracking-wide focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono uppercase tracking-widest"
               />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAdding(false)}
-                  className="flex-1 py-2 text-sm text-gray-600 hover:text-gray-900"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex-1 py-2 text-sm rounded-lg bg-indigo-600 text-white disabled:opacity-50"
-                >
-                  {saving ? 'Joining…' : 'Join'}
-                </button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>Cancel</Button>
+                <Button type="submit" size="sm" loading={saving} disabled={!code.trim()}>Join batch</Button>
               </div>
             </form>
           ) : (
-            <button
-              type="button"
-              onClick={() => setAdding(true)}
-              className="w-full mt-3 py-2.5 rounded-lg border border-dashed border-indigo-300 text-sm text-indigo-700 hover:bg-indigo-50 flex items-center justify-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              Add another batch
-            </button>
+            <Button type="button" variant="secondary" size="sm" className="mt-3 w-full" onClick={() => setAdding(true)} icon={<Plus className="h-4 w-4" />}>
+              Join another batch
+            </Button>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

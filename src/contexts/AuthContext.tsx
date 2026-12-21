@@ -55,10 +55,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const response = await fetch('/api/auth/profile', { method: 'POST', cache: 'no-store' });
-        const result = await response.json() as { error?: string };
-        if (!response.ok) throw new Error(result.error ?? 'Could not prepare the Orbit profile.');
+        const result = await response.json() as { id?: string; error?: string };
+        if (!response.ok || !result.id) {
+          throw new Error(result.error ?? 'Could not prepare the Orbit profile.');
+        }
 
-        const { data, error } = await fetchProfile();
+        const { data, error } = await fetchProfile(result.id);
         if (error || !data) throw error ?? new Error('The Orbit profile was not found.');
         if (active) setProfileLoad({ clerkId: userId, profile: data, error: null });
       } catch (error) {

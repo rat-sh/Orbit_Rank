@@ -8,12 +8,12 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, action }: PageHeaderProps) {
   return (
-    <div className="flex items-start justify-between gap-4">
+    <header className="page-heading flex items-start justify-between gap-4">
       <div>
-        <h2 className="text-gray-900 text-xl font-semibold">{title}</h2>
-        {description && <p className="text-gray-500 text-sm mt-0.5">{description}</p>}
+        <h2 className="font-display text-[30px] font-semibold leading-tight tracking-tight text-orbit-ink">{title}</h2>
+        {description && <p className="mt-1 text-[14px] text-orbit-muted">{description}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
-    </div>
+    </header>
   );
 }

@@ -8,7 +8,7 @@ export const FolderSchema = z.object({
 
 export const MaterialSchema = z.object({
   title: z.string().min(1, 'Title is required').max(120),
-  material_type: z.enum(['pdf', 'video_link', 'note', 'assignment', 'practice_exam']),
+  material_type: z.enum(['pdf', 'video_link', 'note', 'assignment', 'practice_exam', 'link', 'recording']),
   external_url: z.string().url('Must be a valid URL').or(z.literal('')).nullable().optional(),
   description: z.string().max(500).nullable().optional(),
 });

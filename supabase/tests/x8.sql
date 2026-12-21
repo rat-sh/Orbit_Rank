@@ -2,17 +2,19 @@ begin;
 select plan(6);
 set local role postgres;
 
-insert into auth.users (id, aud, role, email, encrypted_password, raw_user_meta_data)
-values
-  ('00000000-0000-0000-0000-000000000801', 'authenticated', 'authenticated', 'x8-teacher@example.test', '', '{"role":"teacher"}'::jsonb),
-  ('00000000-0000-0000-0000-000000000802', 'authenticated', 'authenticated', 'x8-student-1@example.test', '', '{"role":"student"}'::jsonb),
-  ('00000000-0000-0000-0000-000000000803', 'authenticated', 'authenticated', 'x8-student-2@example.test', '', '{"role":"student"}'::jsonb),
-  ('00000000-0000-0000-0000-000000000804', 'authenticated', 'authenticated', 'x8-student-3@example.test', '', '{"role":"student"}'::jsonb)
+insert into public.users (id, clerk_user_id, full_name, role, email) values
+  ('00000000-0000-0000-0000-000000000801'::uuid, 'user_fixture_00000000000000000000000000000801', 'x8 teacher', 'teacher', 'x8-teacher@example.test'),
+  ('00000000-0000-0000-0000-000000000802'::uuid, 'user_fixture_00000000000000000000000000000802', 'x8 student 1', 'student', 'x8-student-1@example.test'),
+  ('00000000-0000-0000-0000-000000000803'::uuid, 'user_fixture_00000000000000000000000000000803', 'x8 student 2', 'student', 'x8-student-2@example.test'),
+  ('00000000-0000-0000-0000-000000000804'::uuid, 'user_fixture_00000000000000000000000000000804', 'x8 student 3', 'student', 'x8-student-3@example.test')
 on conflict (id) do nothing;
 
 insert into public.batches (id, teacher_id, name, join_code)
 values ('00000000-0000-0000-0000-000000000810', '00000000-0000-0000-0000-000000000801', 'X8 batch', 'X8BATCH')
 on conflict (id) do nothing;
+
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000801', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000801","role":"authenticated"}', false);
 
 insert into public.exams (id, batch_id, teacher_id, title, duration_minutes, total_marks, is_published, status)
 values
@@ -41,8 +43,8 @@ on conflict (id) do nothing;
 select ok((select negative_marking from public.exams where id = '00000000-0000-0000-0000-000000000811'),
   'authored negative marks enable exam negative marking');
 
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000802', false);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000802","role":"authenticated"}', false);
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000802', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000802","role":"authenticated"}', false);
 set local role authenticated;
 select is((select total_score from public.submit_exam(
   '00000000-0000-0000-0000-000000000831'::uuid,
@@ -51,15 +53,15 @@ select is((select total_score from public.submit_exam(
 select is((select batch_name from public.student_result_view where submission_id = '00000000-0000-0000-0000-000000000831'),
   'X8 batch'::text, 'own result includes its batch name');
 
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000803', false);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000803","role":"authenticated"}', false);
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000803', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000803","role":"authenticated"}', false);
 select is((select total_score from public.submit_exam(
   '00000000-0000-0000-0000-000000000832'::uuid,
   '[{"question_id":"00000000-0000-0000-0000-000000000823","student_answer":"right"},{"question_id":"00000000-0000-0000-0000-000000000824","student_answer":"wrong"}]'::jsonb
 )), 4::numeric, 'a wrong answer with zero negative marks does not reduce score');
 
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000804', false);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000804","role":"authenticated"}', false);
+select set_config('request.jwt.claim.sub', 'user_fixture_00000000000000000000000000000804', false);
+select set_config('request.jwt.claims', '{"sub":"user_fixture_00000000000000000000000000000804","role":"authenticated"}', false);
 select is((select total_score from public.submit_exam(
   '00000000-0000-0000-0000-000000000833'::uuid,
   '[{"question_id":"00000000-0000-0000-0000-000000000825","student_answer":""},{"question_id":"00000000-0000-0000-0000-000000000826","student_answer":""}]'::jsonb

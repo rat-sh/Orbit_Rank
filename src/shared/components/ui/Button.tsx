@@ -12,16 +12,16 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<Variant, string> = {
-  primary:   'bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50',
-  secondary: 'border border-indigo-300 text-indigo-700 hover:bg-indigo-50 disabled:opacity-50',
-  danger:    'bg-red-600 text-white hover:bg-red-700 disabled:opacity-50',
-  ghost:     'text-gray-600 hover:bg-gray-100 disabled:opacity-50',
+  primary: 'ui-btn--primary',
+  secondary: 'ui-btn--secondary',
+  danger: 'ui-btn--danger',
+  ghost: 'ui-btn--ghost',
 };
 
 const sizeClasses: Record<Size, string> = {
-  sm: 'px-3 py-1.5 text-xs',
-  md: 'px-4 py-2 text-sm',
-  lg: 'px-6 py-3 text-base',
+  sm: 'ui-btn--sm',
+  md: '',
+  lg: 'ui-btn--lg',
 };
 
 export function Button({
@@ -38,10 +38,9 @@ export function Button({
     <button
       {...props}
       disabled={disabled ?? loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500
-        ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`ui-btn ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
     >
-      {loading ? <LoaderCircle className="w-4 h-4 animate-spin" /> : icon}
+      {loading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : icon}
       {children}
     </button>
   );
